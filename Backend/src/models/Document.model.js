@@ -21,6 +21,10 @@ const documentSchema = new mongoose.Schema(
       trim: true,
     },
     // Local file path (replaces S3 URL)
+    fileSize: Number,
+    stage: String,
+    pageCount: Number,
+    lastAnalyzed: Date,
     filePath: {
       type: String,
       required: true,

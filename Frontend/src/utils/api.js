@@ -1,249 +1,144 @@
-/**
- * API Client
- * Handles all HTTP requests to the backend
- */
-
-import axios from 'axios';
-
-const DEFAULT_API_BASE = '/api/v1';
-
-const normalizeUrl = (url) => {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-};
-
-const API_URL = import.meta.env.VITE_API_URL || DEFAULT_API_BASE;
-// BACKEND_ORIGIN: used for Socket.IO direct WS connection (bypasses Vite proxy)
-const backendOrigin = import.meta.env.VITE_BACKEND_ORIGIN || normalizeUrl(import.meta.env.VITE_API_URL) || '';
-const googleAuthUrl = backendOrigin ? `${backendOrigin}/api/v1/auth/google` : '/api/v1/auth/google';
-
-// Create axios instance with default config
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-  withCredentials: true, // Enable cookies for authentication
-  timeout: 10000, // 10 second timeout
-});
-
-// Response interceptor for handling errors
+import axios from 'axios'
+const baseURL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '/api/v1'
+export const GOOGLE_AUTH_URL =
+  (import.meta.env.VITE_BACKEND_ORIGIN
+    ? import.meta.env.VITE_BACKEND_ORIGIN + '/api/v1'
+    : baseURL) + '/auth/google'
+const api = axios.create({ baseURL, withCredentials: true, timeout: 20000 })
+let refresh
 api.interceptors.response.use(
-  (response) => response,
+  (r) => (r.config.url === '/analytics/export' ? r.data : r.data.data),
   async (error) => {
-    const originalRequest = error.config;
-
-    // If 401 and not already retried, try to refresh token
-    // Skip refresh for auth endpoints and if skipRefresh flag is set
+    const config = error.config
     if (
-      error.response?.status === 401 && 
-      !originalRequest._retry &&
-      !originalRequest.skipRefresh &&
-      !originalRequest.url?.includes('/auth/refresh') &&
-      !originalRequest.url?.includes('/auth/login') &&
-      !originalRequest.url?.includes('/auth/register')
-    ) {
-      originalRequest._retry = true;
-
-      try {
-        // Try to refresh the access token
-        await api.post('/auth/refresh');
-        // Retry the original request
-        return api(originalRequest);
-      } catch (refreshError) {
-        // Refresh failed - only redirect if not on public pages
-        const publicPaths = ['/login', '/register'];
-        const currentPath = window.location.pathname;
-        
-        if (!publicPaths.includes(currentPath)) {
-          window.location.href = '/login';
-        }
-        return Promise.reject(refreshError);
+      error.response?.status !== 401 ||
+      !config ||
+      config.retried ||
+      (config.url.startsWith('/auth/') && config.url !== '/auth/me')
+    )
+      throw error
+    config.retried = true
+    try {
+      if (!refresh)
+        refresh = api.post('/auth/refresh').finally(() => {
+          refresh = null
+        })
+      await refresh
+    } catch (err) {
+      if ([401, 403].includes(err.response?.status))
+        window.dispatchEvent(new Event('session-expired'))
+      throw err
+    }
+    return api(config)
+  },
+)
+export function errorText(err) {
+  if (axios.isCancel(err)) return 'Request cancelled.'
+  if (err?.code === 'ECONNABORTED') return 'Request timed out. Try again.'
+  if (err?.message === 'stream') return 'Response interrupted. Retry to reconnect.'
+  return (
+    {
+      400: 'Check your entries and try again.',
+      401: 'Check your sign-in details or sign in again.',
+      403: 'You don’t have access to this resource.',
+      404: 'This item is no longer available.',
+      409: 'This item already exists or is in use.',
+      413: 'The upload exceeds the file size limit.',
+      429: 'Too many requests. Wait a few minutes and retry.',
+      502: 'The AI service is unavailable. Try again shortly.',
+      503: 'Service unavailable. Please try again later.',
+    }[err?.response?.status] ||
+    (err?.response
+      ? 'The request failed. Try again shortly.'
+      : 'Could not connect. Check your connection and try again.')
+  )
+}
+export const auth = {
+  profile: () => api.get('/auth/me'),
+  login: (d) => api.post('/auth/login', d),
+  register: (d) => api.post('/auth/register', d),
+  logout: () => api.post('/auth/logout'),
+  forgot: (d) => api.post('/auth/forgot-password', d),
+  reset: (d) => api.post('/auth/reset-password', d),
+  update: (d) => api.patch('/auth/profile', d),
+  password: (d) => api.post('/auth/change-password', d),
+  options: () => api.get('/auth/options'),
+}
+export const chats = {
+  list: () => api.get('/conversations'),
+  get: (id, signal) => api.get('/conversations/' + id, { signal }),
+  create: (data) => api.post('/conversations', data),
+  update: (id, data) => api.patch('/conversations/' + id, data),
+  remove: (id) => api.delete('/conversations/' + id),
+  search: (q, signal) => api.get('/conversations/search', { params: { q, limit: 100 }, signal }),
+  models: () => api.get('/conversations/models'),
+  rate: (id, feedback) => api.patch('/messages/' + id + '/feedback', { feedback }),
+  async stream(id, data, signal, onEvent) {
+    let offset = 0,
+      done
+    const consume = (text) => {
+      if (typeof text !== 'string') return
+      let end
+      while ((end = text.indexOf('\n', offset)) !== -1) {
+        const event = JSON.parse(text.slice(offset, end))
+        offset = end + 1
+        if (event.result) done = event.result
+        else onEvent(event)
       }
     }
-
-    return Promise.reject(error);
-  }
-);
-
-// ============================================
-// AUTHENTICATION API
-// ============================================
-
-export const authAPI = {
-  // Register new user
-  register: (data) => api.post('/auth/register', data),
-
-  // Login user
-  login: (data) => api.post('/auth/login', data),
-
-  // Logout user
-  logout: () => api.post('/auth/logout'),
-
-  // Get current user profile
-  getProfile: (config = {}) => api.get('/auth/me', config),
-
-  // Update user profile
-  updateProfile: (data) => api.patch('/auth/profile', data),
-
-  // Change password
-  changePassword: (data) => api.post('/auth/change-password', data),
-
-  // Refresh access token
-  refreshToken: () => api.post('/auth/refresh'),
-};
-
-// ============================================
-// CONVERSATION API
-// ============================================
-
-export const BACKEND_ORIGIN = backendOrigin;
-export const GOOGLE_AUTH_URL = googleAuthUrl;
-
-export const conversationAPI = {
-  // Get all conversations
-  getAll: () => api.get('/conversations'),
-
-  // Search conversations
-  search: (query, params = {}) => 
-    api.get('/conversations/search', { params: { q: query, ...params } }),
-
-  // Get single conversation with messages
-  getById: (id) => api.get(`/conversations/${id}`),
-
-  // Create new conversation
-  create: (data = {}) => api.post('/conversations', data),
-
-  // Update conversation
-  update: (id, data) => api.patch(`/conversations/${id}`, data),
-
-  // Delete conversation
-  delete: (id) => api.delete(`/conversations/${id}`),
-
-  // Send message
-  sendMessage: (id, content) =>
-    api.post(`/conversations/${id}/messages`, { content }),
-};
-
-// ============================================
-// DOCUMENT API
-// ============================================
-
-export const documentAPI = {
-  // Upload documents
-  upload: (conversationId, files) => {
-    const formData = new FormData();
-    formData.append('conversationId', conversationId);
-    
-    // Append each file
-    files.forEach((file) => {
-      formData.append('documents', file);
-    });
-
-    return api.post('/documents/upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
+    const response = await api.post('/conversations/' + id + '/stream', data, {
+      signal,
+      timeout: 180000,
+      responseType: 'text',
+      transformResponse: [(s) => ({ data: s })],
+      onDownloadProgress: ({ event }) => {
+        if (
+          event.target.status === 200 &&
+          event.target.getResponseHeader('content-type')?.includes('ndjson')
+        )
+          consume(event.target.responseText)
       },
-    });
+    })
+    consume(response)
+    if (!done) throw Error('stream')
+    return done
   },
-
-  // Get documents for a conversation
-  getByConversation: (conversationId) =>
-    api.get(`/documents/conversation/${conversationId}`),
-
-  // Delete document
-  delete: (id) => api.delete(`/documents/${id}`),
-};
-
-// ============================================
-// MESSAGE API
-// ============================================
-
-export const messageAPI = {
-  // Update message
-  update: (messageId, content) =>
-    api.patch(`/messages/${messageId}`, { content }),
-
-  // Delete message
-  delete: (messageId) => api.delete(`/messages/${messageId}`),
-
-  // Edit message and regenerate AI response
-  editAndRegenerate: (messageId, content) =>
-    api.post(`/messages/${messageId}/regenerate`, { content }),
-};
-
-// ============================================
-// ANALYTICS API
-// ============================================
-
-export const analyticsAPI = {
-  // Get user analytics
-  getUserAnalytics: () => api.get('/analytics/user'),
-
-  // Get admin analytics
-  getAdminAnalytics: () => api.get('/analytics/admin'),
-
-  // Export analytics
-  exportAnalytics: (format = 'json') =>
-    api.get('/analytics/export', { 
-      params: { format },
-      responseType: format === 'csv' ? 'blob' : 'json'
+}
+export const docs = {
+  list: () => api.get('/documents'),
+  upload: (conversationId, files, progress, signal) => {
+    const data = new FormData()
+    data.set('conversationId', conversationId)
+    files.forEach((f) => data.append('documents', f))
+    return api.post('/documents/upload', data, {
+      timeout: 300000,
+      signal,
+      onUploadProgress: (e) => progress(e.total ? Math.round((100 * e.loaded) / e.total) : null),
+    })
+  },
+  rename: (id, fileName) => api.patch('/documents/' + id, { fileName }),
+  retry: (id) => api.post('/documents/' + id + '/retry'),
+  file: (id, signal) =>
+    api.get('/documents/' + id + '/file', {
+      signal,
+      responseType: 'blob',
+      timeout: 90000,
+      transformResponse: [(data) => ({ data })],
     }),
-};
-
-// ============================================
-// ADMIN API
-// ============================================
-
-export const adminAPI = {
-  // Get dashboard statistics
-  getStatistics: () => api.get('/admin/statistics'),
-
-  // Get all users
-  getUsers: (params) => api.get('/admin/users', { params }),
-
-  // Get user details
-  getUserDetails: (userId) => api.get(`/admin/users/${userId}`),
-
-  // Update user role
-  updateUserRole: (userId, role) =>
-    api.patch(`/admin/users/${userId}/role`, { role }),
-
-  // Block/unblock user
-  toggleUserStatus: (userId, isActive) =>
-    api.patch(`/admin/users/${userId}/status`, { isActive }),
-
-  // Delete user
-  deleteUser: (userId) => api.delete(`/admin/users/${userId}`),
-
-  // Get system logs
-  getLogs: (params) => api.get('/admin/logs', { params }),
-
-  // Get system health
-  getHealth: () => api.get('/admin/health'),
-};
-
-// ============================================
-// ENTERPRISE API
-// ============================================
-
-export const enterpriseAPI = {
-  getAnalysisTypes: () => api.get('/enterprise/analysis-types'),
-
-  analyze: (data) => api.post('/enterprise/analyze', data, { timeout: 90000 }),
-
-  getCharts: (data) => api.post('/enterprise/charts', data, { timeout: 90000 }),
-
-  getAuditSummary: (data) => api.post('/enterprise/audit-summary', data, { timeout: 90000 }),
-
-  advancedSearch: (q, type = 'all') =>
-    api.get('/enterprise/search', { params: { q, type } }),
-
-
-};
-
-// Export default api instance for custom requests
-export default api;
+  remove: (id) => api.delete('/documents/' + id),
+}
+export const analysis = {
+  usage: () => api.get('/analytics/user'),
+  run: (data, signal) => api.post('/enterprise/analyze', data, { signal, timeout: 120000 }),
+  audit: (documentIds, signal) =>
+    api.post('/enterprise/audit-summary', { documentIds }, { signal, timeout: 120000 }),
+  export: () => api.get('/analytics/export', { params: { format: 'json' } }),
+}
+export const admin = {
+  stats: () => api.get('/admin/statistics'),
+  health: () => api.get('/admin/health'),
+  users: (params, signal) => api.get('/admin/users', { params, signal }),
+  role: (id, role) => api.patch('/admin/users/' + id + '/role', { role }),
+  status: (id, isActive) => api.patch('/admin/users/' + id + '/status', { isActive }),
+  remove: (id) => api.delete('/admin/users/' + id),
+}

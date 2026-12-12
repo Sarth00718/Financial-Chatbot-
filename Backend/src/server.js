@@ -9,8 +9,8 @@ import { Server } from "socket.io";
 import { app } from "./app.js";
 import connectDatabase from "./config/database.js";
 import { handleSocketChatMessage } from "./controllers/socket.controller.js";
-import { ensureUploadsDirectory } from "./utils/fileStorage.js";
 import { verifyAccessToken } from "./utils/jwt.js";
+import { Conversation } from "./models/Conversation.model.js";
 import { User } from "./models/User.model.js";
 import logger from "./utils/logger.js";
 
@@ -110,7 +110,9 @@ io.on("connection", (socket) => {
    * Join Conversation Room
    * Allows user to receive real-time updates for a specific conversation
    */
-  socket.on("joinConversation", (conversationId) => {
+  socket.on("joinConversation", async (conversationId) => {
+    if (typeof conversationId!=="string" || !/^[a-f0-9]{24}$/i.test(conversationId)) return;
+    if (!await Conversation.exists({_id:conversationId,user:socket.user.id}).catch(()=>false)) return;
     socket.join(conversationId);
     logger.info(`📥 User joined conversation ${conversationId}`);
   });
@@ -145,9 +147,6 @@ io.on("connection", (socket) => {
  */
 const startServer = async () => {
   try {
-    // Ensure uploads directory exists
-    ensureUploadsDirectory();
-
     // Connect to MongoDB
     await connectDatabase();
 

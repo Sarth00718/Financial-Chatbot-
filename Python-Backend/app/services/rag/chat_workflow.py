@@ -1,5 +1,5 @@
 from typing import List, Dict
-import traceback
+from app.services.rag.stream import generate, emit
 import json
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -32,6 +32,7 @@ class RAGChatService(RAGCore):
 
     async def smart_chat(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
         print("\n[MODE] Smart Chat Mode -> Intent Classification")
+        emit(status="Interpreting your question")
         intent_data = await self._classify_intent(question)
         intent = intent_data.get("intent", "general_conversation")
         requires_rag = intent_data.get("requires_document_context", True)
@@ -86,7 +87,7 @@ class RAGChatService(RAGCore):
 
     async def enterprise_analysis(self, analysis_type: str, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
         print(f"\n[MODE] Enterprise Analysis: {analysis_type}")
-        
+
         default_questions = {
             "executive_summary": "Provide a comprehensive executive summary of the financial documents.",
             "financial_ratios": "Calculate and interpret all available financial ratios.",
@@ -170,7 +171,7 @@ class RAGChatService(RAGCore):
         history = self._format_chat_history(chat_history)
         prompt = PromptTemplate.from_template(prompt_template)
         chain = prompt | self.llm | StrOutputParser()
-        raw_answer = await chain.ainvoke({"chat_history": history, "question": question})
+        raw_answer = await generate(chain, {"chat_history": history, "question": question})
 
         parsed = self._parse_json_output(raw_answer)
         if isinstance(parsed, dict):
@@ -182,7 +183,7 @@ class RAGChatService(RAGCore):
                 "general": parsed.get("general", {}),
                 "visualizations": parsed.get("visualizations", []),
             }
-        
+
         return {
             "answer": raw_answer,
             "citations": [],
@@ -208,7 +209,7 @@ class RAGChatService(RAGCore):
         print(f"\n{'='*60}")
         print(f"[QUERY] New Request")
         print(f"  Mode: {feature_mode}")
-        print(f"  Question: {question[:100]}...")
+
         print(f"  Documents: {len(namespaces)}")
         print(f"{'='*60}")
 
@@ -233,12 +234,8 @@ class RAGChatService(RAGCore):
             print(f"{'='*60}\n")
             return result
 
-        except Exception as e:
-            print(f"\n[ERROR] Error generating answer: {e}")
-            traceback.print_exc()
-            return {
-                "answer": f"I encountered an error while processing your question: {str(e)}\n\nPlease try again or rephrase your question.",
-                "citations": [],
-            }
+        except Exception as exc:
+            raise RuntimeError("AI response unavailable") from exc
+
 
 chat_service = RAGChatService()

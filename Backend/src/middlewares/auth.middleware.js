@@ -124,7 +124,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
     try {
       const decoded = verifyAccessToken(token);
       const user = await User.findById(decoded.userId).select("-password");
-      
+
       if (user && user.isActive) {
         req.user = user;
       }

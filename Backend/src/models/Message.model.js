@@ -27,6 +27,7 @@ const messageSchema = new mongoose.Schema(
       required: true,
     },
     // Optional: Documents referenced in this message
+    feedback: {type:String,enum:["up","down",null]},
     sourceDocuments: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -37,6 +38,7 @@ const messageSchema = new mongoose.Schema(
     citations: [
       {
         page: { type: String, default: "N/A" },
+        filename: String, sheet: String,
         source: { type: String, default: "" },
         type: { type: String, default: "text" },
         snippet: { type: String, default: "" },

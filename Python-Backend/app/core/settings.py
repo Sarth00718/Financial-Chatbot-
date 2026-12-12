@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     OPENROUTER_APP_NAME: str = "FinChatBot"
 
     # Node.js Backend URL (for webhook callbacks)
+    WEBHOOK_SECRET: str = ""
     NODE_WEBHOOK_URL: str = ""
     # Server Configuration
     PORT: int = 5000

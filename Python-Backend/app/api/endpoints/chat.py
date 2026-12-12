@@ -1,3 +1,7 @@
+from copy import copy
+from fastapi.responses import StreamingResponse
+from app.core.settings import settings
+from app.services.rag.stream import events
 from fastapi import APIRouter, HTTPException
 from app.schemas.domain_schemas import QueryRequest, QueryResponse
 from app.services.rag.chat_workflow import chat_service
@@ -6,11 +10,34 @@ from app.services.rag.audit_workflow import audit_service
 router = APIRouter()
 
 
+@router.get("/models")
+async def available_models():
+    options = []
+    if chat_service.gemini_llm:
+        options.append({"id": "gemini", "label": "Gemini", "model": settings.GEMINI_MODEL})
+    if settings.GROQ_API_KEY:
+        options.append({"id": "groq", "label": "Groq", "model": settings.LLM_MODEL})
+    return options
+
+
+@router.post("/query-stream")
+async def query_stream(request: QueryRequest):
+    service = copy(chat_service)
+    if request.provider in ("groq", "gemini"):
+        selected = service.groq_llm if request.provider == "groq" else service.gemini_llm
+        if selected is None:
+            raise HTTPException(status_code=400, detail="Model unavailable")
+        service.llm = selected
+        service.gemini_llm = None
+        service.groq_llm = selected
+    return StreamingResponse(events(service, request), media_type="application/x-ndjson")
+
+
 @router.post("/query", response_model=QueryResponse)
 async def query_documents(request: QueryRequest):
     try:
         print(f"\n[REQUEST] Received query request")
-        print(f"Question: {request.question[:100]}...")
+
 
         if not request.question or not request.question.strip():
             raise HTTPException(status_code=400, detail="Question cannot be empty")

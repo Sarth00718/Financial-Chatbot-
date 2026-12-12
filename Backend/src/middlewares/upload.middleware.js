@@ -1,27 +1,15 @@
-/**
- * File Upload Middleware
- * Handles file uploads using multer (local storage)
- * Replaces AWS S3 with local file system
- */
-
 import multer from "multer";
-import path from "path";
-import { UPLOADS_DIR, ensureUploadsDirectory } from "../utils/fileStorage.js";
-import { MAX_FILE_SIZE, ALLOWED_FILE_TYPES } from "../config/constants.js";
+import path from "node:path";
+import { ApiError } from "../utils/ApiError.js";
+import {
+  ALLOWED_FILE_TYPES,
+  MAX_FILE_SIZE,
+  MAX_FILES_PER_UPLOAD,
+  UPLOADS_DIR,
+} from "../config/constants.js";
 
-// Ensure uploads directory exists
-ensureUploadsDirectory();
-
-/**
- * Configure multer storage
- * Files are saved to local uploads directory
- */
 const storage = multer.diskStorage({
-  // Set destination folder
-  destination: (req, file, cb) => {
-    cb(null, UPLOADS_DIR);
-  },
-  // Set filename with timestamp to avoid conflicts
+  destination: UPLOADS_DIR,
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
     const ext = path.extname(file.originalname);
@@ -34,32 +22,15 @@ const storage = multer.diskStorage({
  * File filter to validate file types
  */
 const fileFilter = (req, file, cb) => {
-  // Check if file type is allowed
-  if (ALLOWED_FILE_TYPES.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(
-      new Error(
-        `Invalid file type. Allowed types: PDF, Excel, CSV, PPTX, DOCX, TXT, MD, and Images (PNG, JPG, TIFF, BMP, WEBP)`
-      ),
-      false
-    );
+  const extension = path.extname(file.originalname).toLowerCase();
+  if (ALLOWED_FILE_TYPES[extension]?.includes(file.mimetype)) {
+    return cb(null, true);
   }
+  cb(new ApiError(400, "Upload a PDF, Excel (XLSX, XLS), CSV, TXT, PNG or JPEG file."), false);
 };
 
-/**
- * Configure multer upload
- */
-export const upload = multer({
-  storage: storage,
-  limits: {
-    fileSize: MAX_FILE_SIZE, // 50MB limit
-  },
-  fileFilter: fileFilter,
-});
-
-/**
- * Upload multiple files
- * Used for batch document processing
- */
-export const uploadMultiple = upload.array("documents", 10); // Max 10 files at once
+export const uploadMultiple = multer({
+  storage,
+  limits: { fileSize: MAX_FILE_SIZE },
+  fileFilter,
+}).array("documents", MAX_FILES_PER_UPLOAD);

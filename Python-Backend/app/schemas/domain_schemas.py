@@ -42,6 +42,7 @@ class QueryRequest(BaseModel):
     vectorNamespaces: List[str] = Field(
         default=[], description="List of document namespaces to search"
     )
+    provider: str = "auto"
     featureUsed: str = Field(
         default="Smart_Chat",
         description="Conversation mode (Smart_Chat, Document_Analysis, etc.)",
@@ -88,6 +89,8 @@ class Citation(BaseModel):
         default="text", description="Content type: text, image, scanned_page, table"
     )
     snippet: str = Field(default="", description="Relevant text excerpt")
+    sheet: str = ""
+    filename: str = ""
     namespace: str = Field(default="", description="Vector namespace identifier")
 
 

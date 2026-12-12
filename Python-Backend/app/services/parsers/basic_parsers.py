@@ -2,11 +2,9 @@ import os
 from typing import List
 
 from app.services.parsers.base_parser import BaseParser
-from app.services.parsers.parser_factory import ParserFactory
 from app.services.ocr_service import ocr_service
 
 
-@ParserFactory.register_parser([".txt", ".md", ".json", ".tsv", ".html", ".xml", ".log"])
 class TextParser(BaseParser):
     def _extract_blocks(self, file_path: str, file_name: str) -> List[dict]:
         try:
@@ -31,7 +29,6 @@ class TextParser(BaseParser):
         ]
 
 
-@ParserFactory.register_parser([".csv"])
 class CsvParser(BaseParser):
     def _extract_blocks(self, file_path: str, file_name: str) -> List[dict]:
         try:
@@ -64,7 +61,6 @@ class CsvParser(BaseParser):
         ]
 
 
-@ParserFactory.register_parser([".xls", ".xlsx"])
 class ExcelParser(BaseParser):
     def _extract_blocks(self, file_path: str, file_name: str) -> List[dict]:
         text = ""
@@ -109,18 +105,19 @@ class ExcelParser(BaseParser):
 
         return [
             {
-                "text": text,
+                "text": sheet,
                 "metadata": {
-                    "page": 1,
+                    "page": "N/A",
+                    "sheet": sheet.strip().splitlines()[0][8:-1],
                     "type": "table",
                     "source": "excel_extraction",
-                    "char_count": len(text),
+                    "char_count": len(sheet),
                 },
             }
+            for sheet in sheets_text
         ]
 
 
-@ParserFactory.register_parser([".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp"])
 class ImageParser(BaseParser):
     def _extract_blocks(self, file_path: str, file_name: str) -> List[dict]:
         try:
@@ -143,6 +140,7 @@ class ImageParser(BaseParser):
 
                     pil_img = Image.open(file_path)
                     if ocr_service.ocr_enabled:
+                        self.progress("ocr")
                         ocr_text = ocr_service.extract_text_from_image(pil_img)
                         if ocr_text and not ocr_text.startswith("[OCR"):
                             extracted_text = f"[OCR EXTRACTED TEXT:\n{ocr_text}]"

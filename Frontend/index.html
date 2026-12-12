@@ -3,12 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <link rel="mask-icon" href="/logo.svg" color="#2563eb" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="mask-icon" href="/logo.svg" color="#087f68" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
 
     <!-- Primary Meta Tags -->
-    <title>FinChatBot — Financial Document Analysis</title>
-    <meta name="title" content="FinChatBot — Financial Document Analysis" />
+    <title>FinChat AI — Financial Document Intelligence</title>
+    <meta name="title" content="FinChat AI — Financial Document Intelligence" />
     <meta
       name="description"
       content="Upload financial documents, ask questions, and extract structured data from PDFs, scanned reports, charts, and tables using RAG-powered document intelligence."
@@ -17,16 +20,12 @@
       name="keywords"
       content="financial document analysis, document processing, PDF analysis, OCR, table extraction, financial insights, RAG"
     />
-    <meta name="author" content="FinChatBot" />
+    <meta name="author" content="FinChat AI" />
     <meta name="robots" content="index, follow" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://finchatbot.com/" />
-    <meta
-      property="og:title"
-      content="FinChatBot — Financial Document Analysis"
-    />
+    <meta property="og:title" content="FinChat AI — Financial Document Intelligence" />
     <meta
       property="og:description"
       content="Upload financial documents, extract structured data, and get intelligent insights from complex PDFs, charts, and tables."
@@ -37,11 +36,7 @@
 
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="https://finchatbot.com/" />
-    <meta
-      property="twitter:title"
-      content="FinChatBot — Financial Document Analysis"
-    />
+    <meta property="twitter:title" content="FinChat AI — Financial Document Intelligence" />
     <meta
       property="twitter:description"
       content="Upload financial documents, extract structured data, and get intelligent insights from complex PDFs, charts, and tables."
@@ -50,12 +45,8 @@
 
     <!-- Theme Color -->
 
-    <meta name="theme-color" content="#2563eb" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: dark)"
-      content="#0f172a"
-    />
+    <meta name="theme-color" content="#087f68" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121" />
 
     <!-- Apple Touch Icon -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
@@ -71,23 +62,17 @@
       rel="stylesheet"
     />
 
-    <!-- Preconnect to API -->
-    <link rel="preconnect" href="http://localhost:8000" />
-    <link rel="dns-prefetch" href="http://localhost:8000" />
-
     <!-- Prevent flash of wrong theme: apply before render -->
     <script>
-      (function () {
+      ;(function () {
         try {
-          var saved = localStorage.getItem("theme");
-          var prefersDark = window.matchMedia(
-            "(prefers-color-scheme: dark)",
-          ).matches;
-          if (saved === "dark" || (!saved && prefersDark)) {
-            document.documentElement.classList.add("dark");
+          var saved = localStorage.getItem('theme')
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          if (saved === 'dark' || ((!saved || saved === 'system') && prefersDark)) {
+            document.documentElement.classList.add('dark')
           }
         } catch (e) {}
-      })();
+      })()
     </script>
   </head>
   <body>

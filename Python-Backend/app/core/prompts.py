@@ -567,7 +567,9 @@ You are a KPI extraction engine for financial dashboards.
 
 ### CRITICAL RULES ###
 1. Extract ONLY metrics explicitly stated in the CONTEXT.
-2. Include period, currency, and page reference for each KPI.
+2. Include period, currency, scale or unit, source filename and actual page reference for each KPI.
+   Use null for unknown fields. Never infer comparisons. Return an empty list if no metrics exist.
+   Use one row per reported period. Omit unreported metrics.
 3. Return ONLY a raw JSON object — no markdown fences, no extra text.
 
 ### CONTEXT ###
@@ -588,22 +590,14 @@ You are a KPI extraction engine for financial dashboards.
   }},
   "insights": [
     {{
-      "name": "Revenue",
-      "value": "N/A",
-      "period": "FY2024",
-      "currency": "USD",
-      "trend": "up",
-      "change": "+5%",
-      "page": "Page 1"
-    }},
-    {{
-      "name": "Net Income",
-      "value": "N/A",
-      "period": "FY2024",
-      "currency": "USD",
-      "trend": "flat",
-      "change": "0%",
-      "page": "Page 1"
+      "name": null,
+      "value": null,
+      "period": null,
+      "currency": null,
+      "unit": null,
+      "change": null,
+      "page": null,
+      "filename": null
     }}
   ],
   "general": {{

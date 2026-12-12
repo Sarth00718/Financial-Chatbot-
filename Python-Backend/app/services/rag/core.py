@@ -1,5 +1,6 @@
 from typing import List, Dict
 import json
+from app.services.rag.stream import generate, emit
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import PromptTemplate
@@ -49,7 +50,7 @@ class RAGCore:
             except Exception as e:
                 print(f"[WARNING] Failed to setup Gemini LLM: {e}. Defaulting to Groq.")
                 self.gemini_llm = None
-        
+
         # Primary reference for LangChain standard calls
         self.llm = self.gemini_llm if self.gemini_llm else self.groq_llm
 
@@ -109,7 +110,7 @@ class RAGCore:
             source = meta.get("source", "")
             dtype = meta.get("type", "text")
             namespace = meta.get("namespace", "")
-            key = (page, source, namespace)
+            key = (page, source, namespace, meta.get("sheet"))
 
             if key in seen:
                 continue
@@ -128,6 +129,7 @@ class RAGCore:
                     "snippet": snippet,
                     "namespace": namespace,
                     "filename": filename,
+                    "sheet": meta.get("sheet", ""),
                 }
             )
 
@@ -264,13 +266,9 @@ class RAGCore:
 
     def _retrieve_context(self, question: str, namespaces: List[str]) -> List[Document]:
         if not namespaces:
-            print("[WARNING] No namespaces provided for retrieval")
             return []
 
-        print(
-            f"[SEARCH] Searching {len(namespaces)} document(s) for query: '{question}'..."
-        )
-
+        emit(status="Searching your documents")
         results = vector_store.search(
             query=question, namespaces=namespaces, k=settings.TOP_K_RESULTS
         )
@@ -278,7 +276,7 @@ class RAGCore:
         if not results:
             expanded = self._expand_query(question)
             if expanded != question:
-                print(f"[SEARCH] Retrying with expanded query: '{expanded}'")
+                print("[SEARCH] Retrying expanded query")
                 results = vector_store.search(
                     query=expanded, namespaces=namespaces, k=settings.TOP_K_RESULTS
                 )
@@ -303,16 +301,17 @@ class RAGCore:
                 "answer": "Please upload a document to analyze.",
                 "citations": []
             }
-        
+
         relevant_docs = self._retrieve_context(question, namespaces)
-        
+
         if not relevant_docs:
             return [], "", {
                 "answer": "I searched the uploaded document but couldn't find information about that topic.",
                 "citations": []
             }
-            
+
         context = self._format_documents(relevant_docs)
+        emit(status="Retrieved document context")
         return relevant_docs, context, None
 
     def _extract_answer_from_raw(self, raw_text: str) -> str:
@@ -475,7 +474,16 @@ CRITICAL: You are a document-grounded AI. Your ONLY knowledge source is the docu
                 "CRITICAL INSTRUCTION: You MUST format your entire response as a single valid JSON object"
                 not in prompt_template
             ):
-                prompt_template += json_instruction
+                if variables.get("analysis_type") == "kpi_extraction":
+                    # Keep the per-metric insights array required by the KPI prompt.
+                    prompt_template += """
+Use the insights schema above. For explicit multi-period data, visualizations may contain
+objects with title (including units), type (line or bar), xAxis (period strings), and
+series (objects with name and a data array of matching numbers). Do not mix units or
+invent missing periods, points, or values. Otherwise leave visualizations empty.
+"""
+                else:
+                    prompt_template += json_instruction
 
         prompt = PromptTemplate.from_template(prompt_template)
         print("[LLM] Generating answer...")
@@ -484,15 +492,15 @@ CRITICAL: You are a document-grounded AI. Your ONLY knowledge source is the docu
         if self.gemini_llm:
             try:
                 chain = prompt | self.gemini_llm | StrOutputParser()
-                raw_answer = await chain.ainvoke(variables)
+                raw_answer = await generate(chain, variables)
                 print("[LLM] Answer generated via Gemini")
             except Exception as e:
-                print(f"[LLM WARNING] Gemini failed ({e}). Falling back to Groq...")
+                print("[LLM WARNING] Trying fallback provider")
 
         if raw_answer is None:
             chain = prompt | self.groq_llm | StrOutputParser()
-            raw_answer = await chain.ainvoke(variables)
-            print("[LLM] Answer generated via Groq (Fallback)")
+            raw_answer = await generate(chain, variables)
+            print("[LLM] Answer generated")
 
         citations = self._build_citations(relevant_docs)
 

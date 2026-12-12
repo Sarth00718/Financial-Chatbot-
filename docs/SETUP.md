@@ -1,246 +1,62 @@
-# Setup Guide
+# Local setup
 
-Complete setup instructions for Financial ChatBot.
+Use Node.js 20 or 22 with npm, Python 3.11 or 3.12, and a reachable MongoDB instance. Allow space for Python packages, embedding model files and local FAISS indexes. Initial installation and model downloads need network access.
 
-## System Requirements
+The private package includes the original configuration files. **Do not overwrite them.** In a fresh source-only checkout create missing .env files from their matching examples and supply your own configuration. Examples can omit optional variables. Never copy backend secrets into Vite environment variables. The existing project archive includes no installed dependencies, database dump, upload data or vector indexes.
 
-- **Node.js**: 18.0.0 or higher
-- **Python**: 3.9 or higher
-- **MongoDB**: 4.4 or higher (local or MongoDB Atlas)
-- **RAM**: Minimum 4GB recommended
-- **Storage**: 2GB free space
+## Configuration checklist
 
-## Step-by-Step Setup
+| Service | Settings to verify |
+| --- | --- |
+| Frontend | VITE_API_URL is the API base including /api/v1. A relative base uses Vite's proxy. BACKEND_URL can set the development proxy target. VITE_BACKEND_ORIGIN is optional for Google sign-in. |
+| Backend | PORT, NODE_ENV, MONGODB_URI, CORS_ORIGIN, FRONTEND_URL, CLIENT_URL, PYTHON_SERVICE_URL, JWT_ACCESS_SECRET and JWT_REFRESH_SECRET. Check both token expiry settings. |
+| Optional authentication | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and the authorized Google callback ending in /api/v1/auth/google/callback. Verify GOOGLE_REDIRECT_URI where used. Recovery requires the email host, credentials, sender and FRONTEND_URL. |
+| Python-Backend | NODE_WEBHOOK_URL is the Express origin without the API suffix. Check GROQ_API_KEY, LLM_MODEL, optional GEMINI_API_KEY and GEMINI_MODEL, OCR settings, EMBEDDING_MODEL and VECTOR_STORE_PATH. |
+| Processing callbacks | Set the same WEBHOOK_SECRET on the two server processes for authenticated callbacks. The existing development fallback without a secret is limited to localhost. |
 
-### 1. MongoDB Setup
+Use the same hostname throughout local browser testing. The services need access to the same upload files at the same absolute paths. Changing the embedding model can invalidate existing indexes. Back up MongoDB, Backend/uploads and Python-Backend/vector_store together before moving data or changing models.
 
-#### Option A: MongoDB Atlas (Cloud - Recommended)
-1. Go to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
-2. Create a free account
-3. Create a new cluster (M0 Free tier)
-4. Create a database user
-5. Whitelist your IP address
-6. Get your connection string
+## Start the services
 
-#### Option B: Local MongoDB
-1. Download MongoDB from [mongodb.com](https://www.mongodb.com/try/download/community)
-2. Install and start MongoDB service
-3. Connection string: `mongodb://localhost:27017/finchatbot`
+Start MongoDB first or confirm that the configured instance is reachable. Use three terminals starting in the FinChat-AI directory.
 
-### 2. Get API Keys
+### 1. Python AI service
 
-#### Groq API Key (Required)
-1. Visit [console.groq.com](https://console.groq.com)
-2. Sign up for free account
-3. Navigate to API Keys section
-4. Create new API key
-5. Copy the key (starts with `gsk_`)
+Create a new environment if the bundled local interpreter is not usable. Use an unused directory name and keep any existing venv.
 
-#### OCR.Space API Key (Optional for OCR)
-1. Visit [ocr.space/ocrapi](https://ocr.space/ocrapi)
-2. Sign up for free account
-3. Get your API key from dashboard
-4. Free tier: 25,000 requests/month
-
-### 3. Backend Configuration
-
-```bash
-cd Backend
-npm install
-cp .env.example .env
+```powershell
+Set-Location Python-Backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 5000
 ```
 
-Edit `Backend/.env`:
-```env
-PORT=8000
-NODE_ENV=development
+On macOS or Linux, use python3.12 -m venv .venv and .venv/bin/python instead of the Windows launcher and executable. If py is unavailable, use the absolute path to a compatible Python installation. Match the port to PYTHON_SERVICE_URL. OCR support depends on the chosen engine and system packages.
 
-# MongoDB - Use your connection string
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/finchatbot
+### 2. Express API
 
-# CORS - Frontend URL
-CORS_ORIGIN=http://localhost:5173
-
-# Python Service
-PYTHON_SERVICE_URL=http://localhost:5000
-
-# JWT Secrets - Generate your own!
-# Run: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-JWT_ACCESS_SECRET=your_32_character_secret_here
-JWT_REFRESH_SECRET=your_32_character_secret_here
-
-# Optional: Email Service (for notifications)
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USER=your-email@gmail.com
-EMAIL_PASS=your-app-password
-```
-
-### 4. Python Backend Configuration
-
-```bash
-cd Python-Backend
-
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy environment file
-cp .env.example .env
-```
-
-Edit `Python-Backend/.env`:
-```env
-# Groq API Key (Required)
-GROQ_API_KEY=gsk_your_groq_api_key_here
-
-# Node.js Backend
-NODE_WEBHOOK_URL=http://localhost:8000
-
-# Server
-PORT=5000
-
-# LLM Configuration
-LLM_MODEL=openai/gpt-oss-20b
-
-# OCR Configuration (Optional)
-OCR_PROVIDER=ocr_space
-OCR_SPACE_API_KEY=your_ocr_api_key_here
-```
-
-### 5. Frontend Configuration
-
-```bash
-cd Frontend
-npm install
-cp .env.example .env
-```
-
-Edit `Frontend/.env`:
-```env
-VITE_API_URL=/api/v1
-VITE_BACKEND_ORIGIN=http://localhost:8000
-```
-
-### 6. Create Admin User
-
-To create an admin user, register through the application and manually update the user's role in MongoDB:
-
-1. Register a new user through the frontend
-2. Connect to MongoDB (Atlas or local)
-3. Find the user in the `users` collection
-4. Update the role field:
-```javascript
-db.users.updateOne(
-  { email: "your-admin@email.com" },
-  { $set: { role: "admin" } }
-)
-```
-
-## Running the Application
-
-### Method 1: Using Startup Script (Windows)
-
-```bash
-# From project root
-start-services.bat
-```
-
-### Method 2: Manual Start
-
-Open 3 separate terminal windows:
-
-**Terminal 1 - Python AI Service:**
-```bash
-cd Python-Backend
-venv\Scripts\activate  # Windows
-# source venv/bin/activate  # macOS/Linux
-python -m uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload
-```
-
-**Terminal 2 - Node.js Backend:**
-```bash
-cd Backend
+```powershell
+Set-Location Backend
+npm ci
 npm run dev
 ```
 
-**Terminal 3 - React Frontend:**
-```bash
-cd Frontend
+The default API health check is [Express health](http://localhost:8000/api/v1/health). Check the terminal for a database connection. A working HTTP health endpoint alone does not verify model access.
+
+### 3. Browser client
+
+```powershell
+Set-Location Frontend
+npm ci
 npm run dev
 ```
 
-### Access the Application
+Open [the local app](http://localhost:5173). Use npm run build for the optimized frontend and npm run preview for static review. For authenticated testing, use development mode or a reverse proxy with the API route configured. The preview server alone may lack the development proxy.
 
-Open your browser and navigate to:
-```
-http://localhost:5173
-```
+## Verification and troubleshooting
 
-## Verification Checklist
-
-- [ ] MongoDB is connected (check Backend logs)
-- [ ] Python service shows "Service ready to accept requests"
-- [ ] Backend shows "FinChatBot Backend Server Started"
-- [ ] Frontend opens in browser
-- [ ] Can register a new user
-- [ ] Can login successfully
-- [ ] Can create a new conversation
-- [ ] Can upload a document
-- [ ] Can send messages and get AI responses
-
-## Troubleshooting
-
-### MongoDB Connection Failed
-- Check MongoDB service is running
-- Verify connection string format
-- Check network/firewall settings
-- Whitelist IP in MongoDB Atlas
-
-### Python Service Won't Start
-- Check Python version: `python --version`
-- Verify virtual environment is activated
-- Reinstall dependencies: `pip install -r requirements.txt --force-reinstall`
-- Check port 5000 is not in use
-
-### Backend Port Already in Use
-- Kill process on port 8000:
-  ```bash
-  # Windows
-  netstat -ano | findstr :8000
-  taskkill /PID <process_id> /F
-  ```
-
-### Frontend Build Errors
-- Clear node_modules: `rm -rf node_modules && npm install`
-- Clear cache: `npm cache clean --force`
-- Check Node.js version: `node --version`
-
-### AI Responses Not Working
-- Verify Groq API key is correct
-- Check Python service logs for errors
-- Ensure Python service URL is correct in Backend .env
-- Test API key at console.groq.com
-
-## Production Deployment
-
-For production deployment, use the docker-compose.yml file or deploy each service separately to your preferred hosting platform (Vercel, Railway, etc.).
-
-## Additional Resources
-
-- [MongoDB Documentation](https://docs.mongodb.com/)
-- [Groq API Docs](https://console.groq.com/docs)
-- [FastAPI Documentation](https://fastapi.tiangolo.com/)
-- [React Documentation](https://react.dev/)
-
-## Support
-
-For issues or questions, please open an issue on GitHub.
+- If processing remains pending, verify the shared file path, FastAPI process, embedding model download and webhook URL and secret. A failed file can be retried from its menu.
+- When there is no model menu, check FastAPI initialization and the authenticated models route. Automatic mode uses the existing server routing. A manual model preference applies to streaming chat.
+- A reset link is time limited and requires working SMTP. Configure valid mail credentials before relying on it. Password reset does not revoke already-issued short-lived access tokens.
+- For missing charts, check that a ready source actually contains numerical data. Results depend on what the provider extracts and returns.
+- For a container deployment, check persistent volumes, internal hostnames and proxy routes against the actual network. The original deployment definitions are preserved. They require a separate review before use.

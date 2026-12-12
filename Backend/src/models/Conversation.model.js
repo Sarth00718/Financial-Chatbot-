@@ -16,6 +16,10 @@ const conversationSchema = new mongoose.Schema(
       index: true,
     },
     // Title/name of the conversation
+    selectionSaved: Boolean,
+    pinned: {type:Boolean, default:false},
+    archived: {type:Boolean, default:false},
+    sourceIds: [{type:mongoose.Schema.Types.ObjectId,ref:"Document"}],
     title: {
       type: String,
       required: true,

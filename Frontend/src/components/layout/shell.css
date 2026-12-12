@@ -1,0 +1,195 @@
+.shell {
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+}
+.sidebar {
+  width: 260px;
+  max-width: 90vw;
+  height: 100dvh;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 4px;
+  padding: 0 12px;
+  transition: width 0.2s;
+  overflow: auto;
+}
+.sidebar.mini {
+  width: 64px;
+  padding: 0 10px;
+}
+.sideTop {
+  min-height: 68px;
+  padding: 0 4px 0 8px;
+}
+.newChat {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 8px 2px 4px;
+  font-size: 14px;
+}
+.navlink {
+  font-size: 14px;
+  gap: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 480;
+  min-height: 40px;
+  color: var(--sub);
+  width: 100%;
+  padding: 8px 12px;
+}
+.navlink.current,
+.navlink.current:hover {
+  background: var(--tint);
+  color: var(--brand);
+  font-weight: 600;
+}
+.sidebar :is(.navlink, .chatLink, .icon):hover,
+.chatLink.selected {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+kbd {
+  margin-left: auto;
+  font:
+    500 11px Inter,
+    sans-serif;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.sideScroll {
+  flex: 1;
+  min-height: 130px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 38%, transparent) transparent;
+}
+.eyebrow {
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 550;
+  margin: 18px 12px 6px;
+}
+.recent {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.recent > .row,
+.recent p {
+  padding-left: 12px;
+  font-size: 13px;
+}
+.recent p {
+  margin-top: 12px;
+}
+.chatLink {
+  gap: 0;
+  border-radius: 8px;
+}
+.chatLink button.cut {
+  padding: 8px 0 8px 12px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+}
+.chatLink svg {
+  display: inline;
+  margin-right: 4px;
+}
+.chatLink .icon {
+  opacity: 0;
+}
+.chatLink:is(:hover, :focus-within, .selected) .icon {
+  opacity: 1;
+}
+.sideFoot {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  margin: 8px 0;
+}
+.account {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  min-height: 72px;
+  text-align: left;
+  gap: 10px;
+  color: var(--ink);
+}
+.account small {
+  font-weight: 400;
+  margin-top: 2px;
+}
+.avatar {
+  background: var(--tint);
+  color: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  font-size: 13px;
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+}
+.mini :is(.navlink, .sideTop, .newChat, .account) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.mini .account svg {
+  display: none;
+}
+.work {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+}
+.topbar {
+  flex: none;
+  min-height: 60px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.scrollPage,
+.chatHost {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+.chatHost {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.notice {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  max-width: 90vw;
+}
+@media (hover: none) {
+  .chatLink .icon {
+    opacity: 1;
+  }
+}
+@media (max-width: 899px) {
+  .topbar {
+    padding: 8px 12px;
+    gap: 4px;
+  }
+  .sidebar .navlink {
+    min-height: 44px;
+  }
+}

@@ -62,6 +62,8 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    resetHash:{type:String,select:false},
+    resetExpires:{type:Date,select:false},
     // Email Verification
     emailVerificationToken: {
       type: String,

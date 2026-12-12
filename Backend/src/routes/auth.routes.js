@@ -18,11 +18,18 @@ import {
   changePasswordSchema,
   updateProfileSchema,
 } from "../validators/auth.validator.js";
-import { authLimiter } from "../middlewares/rateLimiter.middleware.js";
+import { options, forgot, reset } from "../controllers/recovery.controller.js";
+import {
+  authLimiter,
+  passwordResetLimiter,
+} from "../middlewares/rateLimiter.middleware.js";
 
 const router = express.Router();
 
 // Public routes with rate limiting
+router.get("/options", options);
+router.post("/forgot-password", passwordResetLimiter, forgot);
+router.post("/reset-password", authLimiter, reset);
 router.get("/google", googleOAuthRedirect);
 router.get("/google/callback", googleOAuthCallback);
 router.post("/register", authLimiter, validate(registerSchema), register);

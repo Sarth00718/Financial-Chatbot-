@@ -1,266 +1,47 @@
-# Financial ChatBot
+# FinChat AI
 
-**AI-Powered Financial Document Analysis Using RAG Technology**
+FinChat AI connects financial documents, conversational analysis and source review in a single React workspace. The application uses Express and MongoDB for identity and persistence, and FastAPI, LangChain and FAISS for document retrieval and AI generation.
 
-> A sophisticated full-stack application that enables natural language interaction with financial documents through Retrieval-Augmented Generation (RAG).
+[Setup](docs/SETUP.md) · [API contracts](docs/API.md) · [Verification and limitations](docs/VERIFICATION.md) · [File and dependency changes](docs/CHANGES.md)
 
-## 🎓 Academic Final Year Project
+![FinChat AI on desktop, with an isolated test account](docs/screenshots/chat-1440.png)
 
-This project demonstrates the practical implementation of modern AI technologies including:
-- **RAG (Retrieval-Augmented Generation)** - Advanced AI framework for document Q&A
-- **Vector Databases** - FAISS for semantic search
-- **Large Language Models** - Groq AI integration
-- **Full-Stack Development** - React + Node.js + Python microservices
-- **Real-time Communication** - WebSocket integration
+## Start here
 
-📚 **[Complete Academic Documentation](./docs/ACADEMIC_PROJECT.md)**
+Use the [setup guide](docs/SETUP.md) to install dependencies and start MongoDB, FastAPI, Express and Vite. Run each service from its own directory. Keep the delivered environment files private. The private archive also contains a service credential file and deployment configuration. Never publish the archive, commit its contents wholesale, or use a private environment file as a frontend asset.
 
-## Overview
+## A demonstration workflow
 
-This application allows users to upload financial documents (PDF, Excel, CSV) and interact with them using natural language queries. It uses RAG (Retrieval-Augmented Generation) technology to provide accurate, context-aware responses based on your uploaded documents.
+1. Sign in or register. Choose **New chat** and use **Attach** to upload a non-sensitive report. The sample in [docs/DEMO_SAMPLE.txt](docs/DEMO_SAMPLE.txt) is also suitable for a demonstration.
+2. Wait for **Ready**. Use the document selector to limit the context. Ask for the figures behind a specific conclusion. Select **Document analysis** for a document-only question.
+3. Open **View sources** to inspect retrieved excerpts. Check the original and units before relying on an answer. A source is evidence retrieved for a response, not proof of every generated claim.
+4. Use **Document Library** to select sources across chats. Run **Financial Analytics** or **Compare Documents**. Use **Reports** for saved, sourced reports and summaries.
+5. Find previous work with Ctrl+K or Cmd+K. Pin a conversation or move it to the archive. Editing and regenerating append new turns to preserve earlier answers.
 
-### Key Innovation: RAG Pipeline
+## Project map
 
-```
-📄 Document → 🔪 Chunking → 🧬 Embeddings → 💾 FAISS Vector Store
-                                                        ↓
-👤 User Query → 🔍 Similarity Search → 📊 Top-K Chunks → 🤖 LLM → ✅ Answer
-```
+| Directory | Responsibility |
+| --- | --- |
+| Frontend/src/components | Shared shell, navigation, common controls and report downloads |
+| Frontend/src/features | Auth, chat, documents, financial analysis, reports, settings and admin |
+| Frontend/src/contexts and theme | Session state, appearance, MUI palette and CSS tokens |
+| Frontend/src/utils/api.js | Cookie-aware Axios client, token refresh, progress and cancellation |
+| Backend/src | Authenticated API, permission checks, storage, AI proxy and legacy Socket.IO |
+| Python-Backend/app | FastAPI, parsers, OCR, embeddings, vector retrieval and model workflows |
+| docs | Setup, reference, screenshots and verification |
 
-The RAG system ensures:
-- ✅ **Accurate** - Answers are grounded in actual document content
-- ✅ **Traceable** - Every response includes source citations with page numbers
-- ✅ **Contextual** - Understands natural language and context
-- ✅ **Efficient** - Fast retrieval using vector similarity search
+## Quality checks
 
-## Tech Stack
+Run these commands from the indicated directories. The frontend lint and formatting scripts use npx and require a populated cache or registry access.
 
-### Frontend
-- React 18
-- Vite
-- TailwindCSS
-- Socket.IO Client
-- Recharts (for data visualization)
+| Directory | Commands |
+| --- | --- |
+| Frontend | `npm run lint`, `npm run format:check`, `npm run build` |
+| Backend | `npm test` |
+| Python-Backend | `python -m unittest discover -s tests` |
 
-### Backend (Node.js)
-- Express.js
-- MongoDB (with Mongoose)
-- Socket.IO
-- JWT Authentication
-- Multer (file uploads)
+The screenshots use a test account and contain no user financial data. More views are available for [mobile](docs/screenshots/chat-390.png), [dark desktop](docs/screenshots/dark-1440.png), [dark mobile](docs/screenshots/dark-390.png), [mobile navigation](docs/screenshots/drawer-390.png) and [sign-in](docs/screenshots/login-1440.png).
 
-### AI Service (Python)
-- FastAPI
-- LangChain
-- Groq AI (LLM)
-- FAISS (vector store)
-- PyMuPDF (PDF processing)
-- OCR.Space API (OCR)
+## Before deployment
 
-## Features
-
-- **Document Upload**: Support for PDF, Excel, and CSV files
-- **Intelligent Chat**: Natural language queries about your documents
-- **Real-time Updates**: WebSocket-based live chat
-- **User Authentication**: Secure JWT-based authentication
-- **Admin Dashboard**: User and system management
-- **Data Visualization**: Auto-generate charts from financial data
-- **OCR Support**: Extract text from scanned documents
-- **Vector Search**: Semantic search using embeddings
-
-## Prerequisites
-
-- Node.js 18+ and npm
-- Python 3.9+
-- MongoDB (local or Atlas)
-- Groq API Key (free from console.groq.com)
-
-## Installation
-
-### 1. Clone the Repository
-```bash
-git clone <your-repo-url>
-cd Financial-ChatBot
-```
-
-### 2. Backend Setup (Node.js)
-```bash
-cd Backend
-npm install
-cp .env.example .env
-# Edit .env with your configuration
-```
-
-### 3. Python AI Service Setup
-```bash
-cd ../Python-Backend
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with your Groq API key
-```
-
-### 4. Frontend Setup
-```bash
-cd ../Frontend
-npm install
-cp .env.example .env
-```
-
-## Running the Application
-
-### Start Python AI Service
-```bash
-cd Python-Backend
-venv\Scripts\activate  # On Windows
-python -m uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload
-```
-
-### Start Node.js Backend
-```bash
-cd Backend
-npm run dev
-```
-
-### Start Frontend
-```bash
-cd Frontend
-npm run dev
-```
-
-Access the application at: `http://localhost:5173`
-
-## Environment Variables
-
-### Backend (.env)
-```env
-PORT=8000
-NODE_ENV=development
-MONGODB_URI=your_mongodb_connection_string
-CORS_ORIGIN=http://localhost:5173
-PYTHON_SERVICE_URL=http://localhost:5000
-JWT_ACCESS_SECRET=your_secret_key
-JWT_REFRESH_SECRET=your_refresh_secret
-```
-
-### Python Backend (.env)
-```env
-GROQ_API_KEY=your_groq_api_key
-NODE_WEBHOOK_URL=http://localhost:8000
-PORT=5000
-LLM_MODEL=openai/gpt-oss-20b
-OCR_PROVIDER=ocr_space
-OCR_SPACE_API_KEY=your_ocr_api_key
-```
-
-### Frontend (.env)
-```env
-VITE_API_URL=/api/v1
-VITE_BACKEND_ORIGIN=http://localhost:8000
-```
-
-## Project Structure
-
-```
-Financial-ChatBot/
-├── Backend/                 # Node.js Express API
-│   ├── src/
-│   │   ├── config/         # Configuration files
-│   │   ├── controllers/    # Route controllers
-│   │   ├── middlewares/    # Express middlewares
-│   │   ├── models/         # MongoDB models
-│   │   ├── routes/         # API routes
-│   │   ├── services/       # Business logic
-│   │   ├── utils/          # Utility functions
-│   │   └── validators/     # Input validation
-│   └── package.json
-│
-├── Python-Backend/         # FastAPI AI Service
-│   ├── app/
-│   │   ├── api/           # API endpoints
-│   │   ├── core/          # Core configuration
-│   │   └── services/      # AI processing services
-│   └── requirements.txt
-│
-├── Frontend/              # React application
-│   ├── src/
-│   │   ├── components/   # React components
-│   │   ├── pages/        # Page components
-│   │   ├── services/     # API services
-│   │   └── utils/        # Utility functions
-│   └── package.json
-│
-└── README.md
-```
-
-## API Endpoints
-
-### Authentication
-- POST `/api/v1/auth/register` - Register new user
-- POST `/api/v1/auth/login` - User login
-- POST `/api/v1/auth/logout` - User logout
-- GET `/api/v1/auth/me` - Get current user
-
-### Conversations
-- GET `/api/v1/conversations` - List conversations
-- POST `/api/v1/conversations` - Create conversation
-- GET `/api/v1/conversations/:id` - Get conversation
-- DELETE `/api/v1/conversations/:id` - Delete conversation
-
-### Documents
-- POST `/api/v1/documents/upload` - Upload document
-- GET `/api/v1/documents/:id` - Get document
-- DELETE `/api/v1/documents/:id` - Delete document
-
-### Messages
-- POST `/api/v1/conversations/:id/messages` - Send message
-- GET `/api/v1/conversations/:id/messages` - Get messages
-
-## Security Features
-
-- JWT-based authentication
-- Password hashing with bcrypt
-- Rate limiting
-- CORS protection
-- Input validation
-- SQL injection prevention
-- XSS protection
-
-## Deployment
-
-See SETUP.md for detailed installation and configuration instructions.
-
-## Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Documentation
-
-- 📖 **[Complete Setup Guide](./docs/SETUP.md)** - Installation and configuration
-- 🏗️ **[System Architecture](./docs/ARCHITECTURE.md)** - Technical design and architecture
-- 📡 **[API Documentation](./docs/API.md)** - Complete API reference
-- 🎓 **[Academic Project Report](./docs/ACADEMIC_PROJECT.md)** - Final year project documentation
-- 📝 **[Project Status](./docs/PROJECT_STATUS.md)** - Current features and limitations
-- 🤝 **[Contributing Guide](./docs/CONTRIBUTING.md)** - How to contribute
-- 📋 **[Changelog](./docs/CHANGELOG.md)** - Version history
-
-## Support
-
-For issues, questions, or contributions, please open an issue on GitHub.
-
-## Project Info
-
-- **Version**: 2.0.0
-- **Status**: Production Ready
-- **Type**: Academic Final Year Project
-- **Technologies**: React, Node.js, Python, MongoDB, FAISS, Groq AI
-- **License**: MIT
+Keep FastAPI on a private service network. Verify webhook authentication, the shared upload path, persistent storage, OAuth redirects, email delivery, cookie policies, reverse-proxy buffering and service timeouts. Confirm data retention, backups, provider privacy terms and access controls for your deployment. See the [verification report](docs/VERIFICATION.md) for the boundaries of local testing.

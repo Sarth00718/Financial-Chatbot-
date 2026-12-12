@@ -28,21 +28,14 @@ python-dotenv==1.0.1
 requests>=2.32.5
 
 # PDF
-pypdf==5.0.1
 pymupdf==1.25.3
 pdfplumber==0.11.4
 
 # OCR / Image
 numpy==1.26.4
 Pillow>=12.0.0
-opencv-python-headless==4.10.0.84
-
-# Unstructured document parsing
-unstructured==0.23.1
-
-# Upload
-python-multipart==0.0.12
 
 # Excel support
 pandas==2.2.3
 openpyxl==3.1.5
+xlrd==2.0.1

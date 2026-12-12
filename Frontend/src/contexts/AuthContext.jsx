@@ -1,133 +1,46 @@
-/**
- * Authentication Context
- * Manages user authentication state and provides auth methods
- */
-
-import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI } from '../utils/api';
-import toast from 'react-hot-toast';
-
-const AuthContext = createContext(null);
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
+import { createContext, useContext, useEffect, useState } from 'react'
+import { auth, errorText } from '../utils/api'
+import { Problem, Loading } from '../components/ui/Controls'
+import toast from 'react-hot-toast'
+const Auth = createContext()
+export const useAuth = () => useContext(Auth)
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(),
+    [error, setError] = useState()
+  function check() {
+    setError(null)
+    auth
+      .profile()
+      .then(setUser)
+      .catch((e) => ([401, 403].includes(e.response?.status) ? setUser(null) : setError(e)))
   }
-  return context;
-};
-
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  // Check if user is authenticated on mount
   useEffect(() => {
-    checkAuth();
-  }, []);
-
-  const checkAuth = async () => {
+    check()
+    const expired = () => setUser(null)
+    window.addEventListener('session-expired', expired)
+    return () => window.removeEventListener('session-expired', expired)
+  }, [])
+  async function logout() {
     try {
-      // Call /auth/me — if access token is expired the interceptor will
-      // automatically call /auth/refresh and retry, so skipRefresh must NOT be set
-      const response = await authAPI.getProfile();
-      if (response.data && response.data.data) {
-        setUser(response.data.data);
-        setIsAuthenticated(true);
-      } else {
-        setUser(null);
-        setIsAuthenticated(false);
-      }
-    } catch (error) {
-      // Silently fail — user is not authenticated or both tokens expired
-      setUser(null);
-      setIsAuthenticated(false);
-    } finally {
-      setLoading(false);
+      await auth.logout()
+      setUser(null)
+    } catch (e) {
+      if (e.response?.status === 401) setUser(null)
+      else toast.error(errorText(e))
     }
-  };
-
-  const register = async (data) => {
-    try {
-      const response = await authAPI.register(data);
-      setUser(response.data.data);
-      setIsAuthenticated(true);
-      toast.success('Registration successful!');
-      return { success: true };
-    } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed';
-      toast.error(message);
-      return { success: false, error: message };
-    }
-  };
-
-  const login = async (data) => {
-    try {
-      const response = await authAPI.login(data);
-      setUser(response.data.data);
-      setIsAuthenticated(true);
-      toast.success('Login successful!');
-      return { success: true };
-    } catch (error) {
-      const message = error.response?.data?.message || 'Login failed';
-      toast.error(message);
-      return { success: false, error: message };
-    }
-  };
-
-  const logout = async () => {
-    try {
-      await authAPI.logout();
-      setUser(null);
-      setIsAuthenticated(false);
-      toast.success('Logged out successfully');
-    } catch (error) {
-      console.error('Logout error:', error);
-      // Clear state anyway
-      setUser(null);
-      setIsAuthenticated(false);
-    }
-  };
-
-  const updateProfile = async (data) => {
-    try {
-      const response = await authAPI.updateProfile(data);
-      setUser(response.data.data);
-      toast.success('Profile updated successfully');
-      return { success: true };
-    } catch (error) {
-      const message = error.response?.data?.message || 'Update failed';
-      toast.error(message);
-      return { success: false, error: message };
-    }
-  };
-
-  const changePassword = async (data) => {
-    try {
-      await authAPI.changePassword(data);
-      toast.success('Password changed successfully');
-      return { success: true };
-    } catch (error) {
-      const message = error.response?.data?.message || 'Password change failed';
-      toast.error(message);
-      return { success: false, error: message };
-    }
-  };
-
-
-  const value = {
-    user,
-    loading,
-    isAuthenticated,
-    isAdmin: user?.role === 'admin',
-    register,
-    login,
-    logout,
-    updateProfile,
-    changePassword,
-    checkAuth,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-};
+  }
+  return (
+    <Auth.Provider value={{ user, setUser, logout }}>
+      {user === undefined &&
+      !/^\/(login|register|forgot-password|reset-password)/.test(location.pathname) ? (
+        error ? (
+          <Problem error={error} retry={check} />
+        ) : (
+          <Loading />
+        )
+      ) : (
+        children
+      )}
+    </Auth.Provider>
+  )
+}

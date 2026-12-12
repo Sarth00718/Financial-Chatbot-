@@ -13,13 +13,13 @@ import axios from "axios";
 
 const VALID_FEATURE_MODES = new Set([
   'Smart_Chat', 'Document_Analysis', 'Analytical_Insights', 'General_Conversation',
-  'executive_summary', 'financial_ratios', 'swot_analysis', 'risk_analysis', 
-  'company_comparison', 'multi_document_comparison', 'kpi_extraction', 
+  'executive_summary', 'financial_ratios', 'swot_analysis', 'risk_analysis',
+  'company_comparison', 'multi_document_comparison', 'kpi_extraction',
   'explain_mode', 'trend_analysis', 'report_generator'
 ]);
 const ENTERPRISE_FEATURE_MODES = new Set([
-  'Document_Analysis', 'Analytical_Insights', 'executive_summary', 'financial_ratios', 
-  'swot_analysis', 'risk_analysis', 'company_comparison', 'multi_document_comparison', 
+  'Document_Analysis', 'Analytical_Insights', 'executive_summary', 'financial_ratios',
+  'swot_analysis', 'risk_analysis', 'company_comparison', 'multi_document_comparison',
   'kpi_extraction', 'explain_mode', 'trend_analysis', 'report_generator'
 ]);
 

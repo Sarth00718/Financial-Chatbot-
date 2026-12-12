@@ -8,8 +8,6 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import path from "path";
-import { fileURLToPath } from "url";
 import { errorHandler } from "./middlewares/errorHandler.middleware.js";
 import { requestLogger } from "./middlewares/requestLogger.middleware.js";
 import { apiLimiter } from "./middlewares/rateLimiter.middleware.js";
@@ -26,8 +24,7 @@ import enterpriseRoutes from "./routes/enterprise.routes.js";
 dotenv.config();
 
 // Get directory path (needed for ES modules)
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+
 
 // Create Express app
 const app = express();
@@ -124,7 +121,7 @@ if (process.env.NODE_ENV !== "test") {
  * Static Files Middleware
  * Serve uploaded files
  */
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+// Uploaded financial documents are private; do not expose a public static directory.
 
 /**
  * API Routes

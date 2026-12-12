@@ -14,10 +14,10 @@ const connectDatabase = async () => {
     logger.info("✅ MongoDB Connected");
     logger.info("Database:", connection.connection.name);
   } catch (err) {
-    logger.error("MongoDB connection failed:", err.message || err);
+    logger.error("MongoDB connection failed");
 
     if (process.env.NODE_ENV === "development" && primaryUri !== localFallbackUri) {
-      logger.warn("Attempting local MongoDB fallback at", localFallbackUri);
+      logger.warn("Attempting local MongoDB fallback");
       try {
         const connection = await mongoose.connect(localFallbackUri, {
           serverSelectionTimeoutMS: 10000,
@@ -26,7 +26,7 @@ const connectDatabase = async () => {
         logger.info("Database:", connection.connection.name);
         return;
       } catch (fallbackErr) {
-        logger.error("Local MongoDB fallback failed:", fallbackErr.message || fallbackErr);
+        logger.error("Local MongoDB fallback failed");
       }
     }
 

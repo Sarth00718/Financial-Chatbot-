@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#2563eb"/>
-  <text x="256" y="320" font-family="Arial, sans-serif" font-size="200" font-weight="bold" text-anchor="middle" fill="white">FC</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><path fill="#098468" d="M11 2h18a9 9 0 0 1 9 9v15a9 9 0 0 1-9 9H17l-9 4v-4.5A9 9 0 0 1 2 26V11a9 9 0 0 1 9-9Z"/><path d="M10 21l7-4v10h-7zm10-6 10-6v6l-10 6z" fill="#fff"/><path d="m20 24 10-6v9H20z" fill="#82e5c4"/></svg>

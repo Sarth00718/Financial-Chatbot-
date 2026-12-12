@@ -268,7 +268,7 @@ export const exportAnalytics = asyncHandler(async (req, res) => {
     // Convert to CSV
     const csvRows = [];
     csvRows.push("Metric,Value");
-    
+
     Object.entries(data.statistics).forEach(([key, value]) => {
       if (typeof value === "object" && !Array.isArray(value)) {
         Object.entries(value).forEach(([subKey, subValue]) => {

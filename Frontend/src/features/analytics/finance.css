@@ -1,0 +1,44 @@
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 12px;
+}
+.metric {
+  overflow-wrap: anywhere;
+}
+.metric strong {
+  display: block;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  margin: 6px 0;
+}
+.metric .citations {
+  margin: 8px 0 0;
+}
+.results:not(:empty) {
+  margin-block: 16px;
+}
+.results summary {
+  font-weight: 550;
+  color: var(--brand);
+  font-size: 13px;
+}
+.results details p {
+  margin-top: 12px;
+}
+.results [role='img'] {
+  width: 100%;
+  min-width: 0;
+  contain: inline-size;
+  overflow: hidden;
+}
+.recharts-wrapper {
+  font-size: 12px;
+  max-width: 100%;
+}
+.results .recharts-responsive-container {
+  min-width: 0 !important;
+}
+.recharts-default-legend {
+  color: var(--ink);
+}

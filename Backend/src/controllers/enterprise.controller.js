@@ -3,6 +3,7 @@
  * Proxies enterprise AI analysis to Python service
  */
 
+import { Message } from "../models/Message.model.js";
 import axios from "axios";
 import mongoose from "mongoose";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -15,7 +16,7 @@ import { Document } from "../models/Document.model.js";
 const getPythonUrl = () => {
   const url = process.env.PYTHON_SERVICE_URL;
   if (!url) {
-    throw new ApiError(500, 'Missing PYTHON_SERVICE_URL configuration');
+    throw new ApiError(500, "Missing PYTHON_SERVICE_URL configuration");
   }
   return url;
 };
@@ -44,10 +45,12 @@ async function resolveNamespaces(userId, { conversationId, documentIds }) {
     });
 
     const owned = docs.filter(
-      (d) => d.conversation?.user?.toString() === userId.toString() && d.status === "processed"
+      (d) =>
+        d.conversation?.user?.toString() === userId.toString() &&
+        d.status === "processed",
     );
 
-    if (!owned.length) {
+    if (!owned.length || owned.length !== documentIds.length) {
       throw new ApiError(404, "No processed documents found");
     }
 
@@ -87,7 +90,7 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
   if (!analysisType || !VALID_ANALYSIS_TYPES.includes(analysisType)) {
     throw new ApiError(
       400,
-      `Invalid analysisType. Must be one of: ${VALID_ANALYSIS_TYPES.join(", ")}`
+      `Invalid analysisType. Must be one of: ${VALID_ANALYSIS_TYPES.join(", ")}`,
     );
   }
 
@@ -105,12 +108,62 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
         question: question || "",
         chatHistory: [],
       },
-      { timeout: 60000 }
+      { timeout: 60000 },
     );
 
-    return res.status(200).json(
-      new ApiResponse(200, response.data, "Enterprise analysis completed")
+    const result = response.data;
+    const sources = await Document.find({
+      vectorNamespace: { $in: vectorNamespaces },
+    }).select("fileName");
+    const sourceIds = sources.map((d) => d._id);
+    await Document.updateMany(
+      { _id: { $in: sourceIds } },
+      { lastAnalyzed: new Date() },
     );
+    if (
+      req.body.saveReport === true &&
+      ["report_generator", "executive_summary"].includes(analysisType) &&
+      result.answer?.trim() &&
+      result.citations?.length
+    ) {
+      const chat = await Conversation.create({
+        user: req.user._id,
+        title:
+          (analysisType === "report_generator" ? "Report" : "Summary") +
+          " · " +
+          sources[0].fileName,
+        featureUsed: analysisType,
+        sourceIds,
+      });
+      const common = {
+        conversation: chat._id,
+        sourceDocuments: sourceIds,
+        featureUsed: analysisType,
+      };
+      await Message.create({
+        ...common,
+        role: "user",
+        content:
+          question?.trim() || "Generate " + analysisType.replaceAll("_", " "),
+      });
+      await Message.create({
+        ...common,
+        role: "assistant",
+        content: result.answer,
+        citations: result.citations,
+        insightsData: result.insights,
+        documentsData: result.documents,
+        generalData: result.general,
+        visualizationsData: result.visualizations,
+        analysisType,
+      });
+      result.reportId = chat._id;
+    }
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(200, response.data, "Enterprise analysis completed"),
+      );
   } catch (error) {
     logger.error("Enterprise analysis error:", error.message);
     throw new ApiError(502, "Enterprise AI service unavailable");
@@ -122,18 +175,25 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
  */
 export const getAnalysisTypes = asyncHandler(async (req, res) => {
   try {
-    const response = await axios.get(`${getPythonUrl()}/enterprise/analysis-types`, {
-      timeout: 10000,
-    });
-    return res.status(200).json(
-      new ApiResponse(200, response.data, "Analysis types retrieved")
+    const response = await axios.get(
+      `${getPythonUrl()}/enterprise/analysis-types`,
+      {
+        timeout: 10000,
+      },
     );
+    return res
+      .status(200)
+      .json(new ApiResponse(200, response.data, "Analysis types retrieved"));
   } catch {
     return res.status(200).json(
-      new ApiResponse(200, {
-        analysisTypes: VALID_ANALYSIS_TYPES,
-        descriptions: {},
-      }, "Analysis types retrieved (fallback)")
+      new ApiResponse(
+        200,
+        {
+          analysisTypes: VALID_ANALYSIS_TYPES,
+          descriptions: {},
+        },
+        "Analysis types retrieved (fallback)",
+      ),
     );
   }
 });
@@ -144,7 +204,7 @@ export const getEnterpriseCharts = asyncHandler(async (req, res) => {
   if (!analysisType || !VALID_ANALYSIS_TYPES.includes(analysisType)) {
     throw new ApiError(
       400,
-      `Invalid analysisType. Must be one of: ${VALID_ANALYSIS_TYPES.join(", ")}`
+      `Invalid analysisType. Must be one of: ${VALID_ANALYSIS_TYPES.join(", ")}`,
     );
   }
 
@@ -162,12 +222,12 @@ export const getEnterpriseCharts = asyncHandler(async (req, res) => {
         question: question || "",
         chatHistory: [],
       },
-      { timeout: 60000 }
+      { timeout: 60000 },
     );
 
-    return res.status(200).json(
-      new ApiResponse(200, response.data, "Enterprise charts retrieved")
-    );
+    return res
+      .status(200)
+      .json(new ApiResponse(200, response.data, "Enterprise charts retrieved"));
   } catch (error) {
     logger.error("Enterprise chart extraction error:", error.message);
     throw new ApiError(502, "Enterprise AI service unavailable");
@@ -188,17 +248,16 @@ export const getAuditSummary = asyncHandler(async (req, res) => {
     const response = await axios.post(
       `${getPythonUrl()}/audit-summary`,
       { vectorNamespaces },
-      { timeout: 60000 }
+      { timeout: 60000 },
     );
-    return res.status(200).json(
-      new ApiResponse(200, response.data, "Audit summary retrieved")
-    );
+    return res
+      .status(200)
+      .json(new ApiResponse(200, response.data, "Audit summary retrieved"));
   } catch (error) {
     logger.error("Audit summary error:", error.message);
     throw new ApiError(502, "Audit summary service unavailable");
   }
 });
-
 
 /**
  * GET /api/v1/enterprise/search
@@ -213,7 +272,7 @@ export const advancedSearch = asyncHandler(async (req, res) => {
 
   const results = { conversations: [] };
 
-  const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   results.conversations = await Conversation.find({
     user: req.user._id,
     title: { $regex: escapedQ, $options: "i" },
@@ -222,5 +281,7 @@ export const advancedSearch = asyncHandler(async (req, res) => {
     .sort({ updatedAt: -1 })
     .limit(20);
 
-  return res.status(200).json(new ApiResponse(200, results, "Search completed"));
+  return res
+    .status(200)
+    .json(new ApiResponse(200, results, "Search completed"));
 });

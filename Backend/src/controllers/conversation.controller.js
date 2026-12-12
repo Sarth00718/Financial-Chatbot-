@@ -14,7 +14,10 @@ import mongoose from "mongoose";
 import axios from "axios";
 
 const VALID_FEATURE_MODES = new Set(Object.values(FEATURE_MODES));
-const ENTERPRISE_FEATURE_MODES = new Set(['Document_Analysis', 'Analytical_Insights']);
+const ENTERPRISE_FEATURE_MODES = new Set([
+  "Document_Analysis",
+  "Analytical_Insights",
+]);
 
 /**
  * Get all conversations
@@ -23,7 +26,7 @@ const ENTERPRISE_FEATURE_MODES = new Set(['Document_Analysis', 'Analytical_Insig
 export const getAllConversations = asyncHandler(async (req, res) => {
   // Find all conversations for the authenticated user
   const conversations = await Conversation.find({ user: req.user._id })
-    .select("title featureUsed createdAt updatedAt")
+    .select("title featureUsed pinned archived createdAt updatedAt")
     .sort({ updatedAt: -1 }); // Most recent first
 
   return res
@@ -32,8 +35,8 @@ export const getAllConversations = asyncHandler(async (req, res) => {
       new ApiResponse(
         200,
         conversations,
-        "Conversations retrieved successfully"
-      )
+        "Conversations retrieved successfully",
+      ),
     );
 });
 
@@ -62,7 +65,9 @@ export const getConversationById = asyncHandler(async (req, res) => {
   // Get all messages in this conversation
   const messages = await Message.find({ conversation: conversationId })
     .sort({ createdAt: "asc" })
-    .select("role content citations createdAt documentsData insightsData generalData visualizationsData featureUsed analysisType");
+    .select(
+      "role content citations feedback sourceDocuments createdAt documentsData insightsData generalData visualizationsData featureUsed analysisType",
+    );
 
   return res
     .status(200)
@@ -70,8 +75,8 @@ export const getConversationById = asyncHandler(async (req, res) => {
       new ApiResponse(
         200,
         { conversation, messages },
-        "Conversation details retrieved successfully"
-      )
+        "Conversation details retrieved successfully",
+      ),
     );
 });
 
@@ -84,11 +89,32 @@ export const createConversation = asyncHandler(async (req, res) => {
 
   // Validate feature mode if provided
   if (featureUsed && !Object.values(FEATURE_MODES).includes(featureUsed)) {
-    throw new ApiError(400, `Invalid feature mode. Must be one of: ${Object.values(FEATURE_MODES).join(', ')}`);
+    throw new ApiError(
+      400,
+      `Invalid feature mode. Must be one of: ${Object.values(FEATURE_MODES).join(", ")}`,
+    );
   }
 
   // Create new conversation for the authenticated user
+  const sourceIds = req.body.sourceIds ?? [];
+  if (
+    !Array.isArray(sourceIds) ||
+    sourceIds.some((id) => !mongoose.isObjectIdOrHexString(id))
+  )
+    throw new ApiError(400, "Invalid selection");
+  if (sourceIds.length) {
+    const owned = await Conversation.distinct("_id", { user: req.user._id });
+    if (
+      (await Document.countDocuments({
+        _id: { $in: sourceIds },
+        conversation: { $in: owned },
+        status: "processed",
+      })) !== sourceIds.length
+    )
+      throw new ApiError(404, "Files unavailable");
+  }
   const conversation = await Conversation.create({
+    sourceIds,
     user: req.user._id,
     title: title || "New Chat",
     featureUsed: featureUsed || FEATURE_MODES.SMART,
@@ -97,7 +123,7 @@ export const createConversation = asyncHandler(async (req, res) => {
   return res
     .status(201)
     .json(
-      new ApiResponse(201, conversation, "Conversation created successfully")
+      new ApiResponse(201, conversation, "Conversation created successfully"),
     );
 });
 
@@ -130,7 +156,8 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
 
   // Save user's message with the feature mode used
   const sanitisedFeatureMode = VALID_FEATURE_MODES.has(conversation.featureUsed)
-    ? conversation.featureUsed : 'Smart_Chat';
+    ? conversation.featureUsed
+    : "Smart_Chat";
 
   const userMessage = await Message.create({
     conversation: conversationId,
@@ -152,7 +179,8 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
 
   // Call Python AI service for response
   const featureMode = VALID_FEATURE_MODES.has(conversation.featureUsed)
-    ? conversation.featureUsed : 'Smart_Chat';
+    ? conversation.featureUsed
+    : "Smart_Chat";
   const isEnterpriseMode = ENTERPRISE_FEATURE_MODES.has(featureMode);
 
   let aiResponse = {};
@@ -174,7 +202,7 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
       },
       {
         timeout: 30000,
-      }
+      },
     );
     aiResponse = response.data;
     aiCitations = aiResponse.citations || [];
@@ -187,7 +215,7 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     console.error("Error calling Python AI service:", error.message);
     throw new ApiError(
       502,
-      "AI service is currently unavailable. Please try again later."
+      "AI service is currently unavailable. Please try again later.",
     );
   }
 
@@ -195,7 +223,7 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
   let messageContent;
   if (isEnterpriseMode) {
     const fullPayload = {
-      answer: aiResponse.answer || '',
+      answer: aiResponse.answer || "",
       analysisType: aiAnalysisType,
       documents: aiDocuments,
       insights: aiInsights,
@@ -204,10 +232,14 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     };
     messageContent = JSON.stringify(fullPayload);
   } else {
-    messageContent = aiResponse.answer || '';
+    messageContent = aiResponse.answer || "";
   }
 
-  if (!messageContent || messageContent.trim() === "" || messageContent === "{}") {
+  if (
+    !messageContent ||
+    messageContent.trim() === "" ||
+    messageContent === "{}"
+  ) {
     throw new ApiError(500, "Received empty response from AI service");
   }
 
@@ -226,20 +258,20 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
   });
 
   // Bump conversation updatedAt so it moves to top of sidebar
-  await Conversation.findByIdAndUpdate(conversationId, { updatedAt: new Date() });
+  await Conversation.findByIdAndUpdate(conversationId, {
+    updatedAt: new Date(),
+  });
 
-  return res
-    .status(201)
-    .json(
-      new ApiResponse(
-        201,
-        {
-          userMessage,
-          assistantMessage,
-        },
-        "Message sent and response received successfully"
-      )
-    );
+  return res.status(201).json(
+    new ApiResponse(
+      201,
+      {
+        userMessage,
+        assistantMessage,
+      },
+      "Message sent and response received successfully",
+    ),
+  );
 });
 
 /**
@@ -283,26 +315,22 @@ export const deleteConversation = asyncHandler(async (req, res) => {
           })),
         })
         .catch((err) => {
-          console.error(
-            "Failed to trigger document cleanup:",
-            err.message
-          );
+          console.error("Failed to trigger document cleanup:", err.message);
         });
 
       // Delete document records
+      await Conversation.updateMany(
+        { user: req.user._id, sourceIds: { $in: documents.map((d) => d._id) } },
+        { $pull: { sourceIds: { $in: documents.map((d) => d._id) } } },
+      );
       await Document.deleteMany({ conversation: conversationId });
     }
 
     return res
       .status(200)
-      .json(
-        new ApiResponse(200, {}, "Conversation deleted successfully")
-      );
+      .json(new ApiResponse(200, {}, "Conversation deleted successfully"));
   } catch (error) {
-    throw new ApiError(
-      500,
-      error?.message || "Failed to delete conversation"
-    );
+    throw new ApiError(500, error?.message || "Failed to delete conversation");
   }
 });
 
@@ -320,12 +348,12 @@ export const searchConversations = asyncHandler(async (req, res) => {
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
   // Search in conversation titles
-  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const titleMatches = await Conversation.find({
     user: req.user._id,
     title: { $regex: escapedQuery, $options: "i" },
   })
-    .select("title featureUsed createdAt updatedAt")
+    .select("title featureUsed pinned archived createdAt updatedAt")
     .sort({ updatedAt: -1 })
     .skip(skip)
     .limit(parseInt(limit));
@@ -345,7 +373,7 @@ export const searchConversations = asyncHandler(async (req, res) => {
     _id: { $in: conversationIdsFromMessages },
     user: req.user._id,
   })
-    .select("title featureUsed createdAt updatedAt")
+    .select("title featureUsed pinned archived createdAt updatedAt")
     .sort({ updatedAt: -1 })
     .skip(skip)
     .limit(parseInt(limit));
@@ -353,7 +381,7 @@ export const searchConversations = asyncHandler(async (req, res) => {
   // Combine and deduplicate results
   const allConversations = [...titleMatches, ...conversationsFromMessages];
   const uniqueConversations = Array.from(
-    new Map(allConversations.map((c) => [c._id.toString(), c])).values()
+    new Map(allConversations.map((c) => [c._id.toString(), c])).values(),
   );
 
   // Sort by updatedAt
@@ -362,20 +390,18 @@ export const searchConversations = asyncHandler(async (req, res) => {
   // Apply limit
   const results = uniqueConversations.slice(0, parseInt(limit));
 
-  return res
-    .status(200)
-    .json(
-      new ApiResponse(
-        200,
-        {
-          conversations: results,
-          total: uniqueConversations.length,
-          page: parseInt(page),
-          limit: parseInt(limit),
-        },
-        "Search completed successfully"
-      )
-    );
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      {
+        conversations: results,
+        total: uniqueConversations.length,
+        page: parseInt(page),
+        limit: parseInt(limit),
+      },
+      "Search completed successfully",
+    ),
+  );
 });
 
 /**
@@ -387,7 +413,13 @@ export const updateConversation = asyncHandler(async (req, res) => {
   const { title, featureUsed } = req.body;
 
   // Validate input
-  if (!title && !featureUsed) {
+  const { pinned, archived } = req.body;
+  if (
+    !title &&
+    !featureUsed &&
+    typeof pinned !== "boolean" &&
+    typeof archived !== "boolean"
+  ) {
     throw new ApiError(400, "Title or featureUsed must be provided");
   }
 
@@ -397,7 +429,10 @@ export const updateConversation = asyncHandler(async (req, res) => {
 
   // Validate feature mode
   if (featureUsed && !Object.values(FEATURE_MODES).includes(featureUsed)) {
-    throw new ApiError(400, `Invalid feature mode. Must be one of: ${Object.values(FEATURE_MODES).join(', ')}`);
+    throw new ApiError(
+      400,
+      `Invalid feature mode. Must be one of: ${Object.values(FEATURE_MODES).join(", ")}`,
+    );
   }
 
   if (!mongoose.isValidObjectId(conversationId)) {
@@ -406,6 +441,8 @@ export const updateConversation = asyncHandler(async (req, res) => {
 
   // Build update object
   const updateData = {};
+  if (typeof pinned === "boolean") updateData.pinned = pinned;
+  if (typeof archived === "boolean") updateData.archived = archived;
   if (title) updateData.title = title.trim();
   if (featureUsed) updateData.featureUsed = featureUsed;
 
@@ -413,7 +450,7 @@ export const updateConversation = asyncHandler(async (req, res) => {
   const conversation = await Conversation.findOneAndUpdate(
     { _id: conversationId, user: req.user._id },
     updateData,
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   if (!conversation) {
@@ -423,6 +460,6 @@ export const updateConversation = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(
-      new ApiResponse(200, conversation, "Conversation updated successfully")
+      new ApiResponse(200, conversation, "Conversation updated successfully"),
     );
 });

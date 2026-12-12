@@ -1,0 +1,73 @@
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 64px 20px;
+  background: var(--bg);
+}
+.authTheme {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+}
+.authBox {
+  width: min(100%, 380px);
+  min-width: 0;
+}
+.authBox .brand {
+  margin-bottom: 36px;
+  font-size: 21px;
+}
+.authBox .brand img {
+  width: 38px;
+}
+.authBox h1 {
+  margin-bottom: 8px;
+}
+.authBox p {
+  margin-bottom: 24px;
+}
+.authBox input:not([type='checkbox']),
+.authBox .btn {
+  min-height: 46px;
+  font-size: 14px;
+}
+.password {
+  position: relative;
+  display: block;
+}
+.password input:not([type='checkbox']) {
+  padding-right: 48px;
+}
+.password button {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.authFoot {
+  text-align: center;
+  margin-top: 24px;
+}
+.or {
+  display: flex;
+  align-items: center;
+  color: var(--sub);
+  font-size: 12px;
+  gap: 12px;
+  margin: 20px 0;
+}
+.or:before,
+.or:after {
+  background: var(--line);
+  content: '';
+  height: 1px;
+  flex: 1;
+}
+.google {
+  color: var(--ink);
+}
+.auth form a {
+  align-self: flex-end;
+  font-size: 13px;
+}

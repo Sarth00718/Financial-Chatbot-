@@ -41,7 +41,7 @@ class LocalVectorStore:
         """
         return os.path.join(self.vector_store_path, f"{namespace}.faiss")
 
-    def create_vector_store(self, documents: List[Document], namespace: str) -> None:
+    def create_vector_store(self, documents: List[Document], namespace: str, on_index=None) -> None:
         """
         Create a new FAISS vector store from documents
 
@@ -60,6 +60,8 @@ class LocalVectorStore:
 
             # Save to disk
             namespace_path = self._get_namespace_path(namespace)
+            if on_index:
+                on_index()
             vectorstore.save_local(namespace_path)
 
             print(f"[OK] Vector store created and saved: {namespace_path}")

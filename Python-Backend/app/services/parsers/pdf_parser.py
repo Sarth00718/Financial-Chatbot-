@@ -3,7 +3,6 @@ import pymupdf as fitz  # PyMuPDF
 from typing import List, Optional
 
 from app.services.parsers.base_parser import BaseParser
-from app.services.parsers.parser_factory import ParserFactory
 from app.services.ocr_service import ocr_service
 
 # Optional imports with graceful fallbacks
@@ -18,7 +17,6 @@ except ImportError:
     )
 
 
-@ParserFactory.register_parser([".pdf"])
 class PDFParser(BaseParser):
     def _extract_blocks(self, file_path: str, file_name: str) -> List[dict]:
         if not os.path.exists(file_path):
@@ -39,6 +37,8 @@ class PDFParser(BaseParser):
             )
 
         doc.close()
+        for block in blocks:
+            block["metadata"]["page_count"] = total_pages
         return blocks
 
     def _extract_text_from_page(
@@ -215,6 +215,7 @@ class PDFParser(BaseParser):
                 if raw_text and raw_text.strip():
                     parts.append(raw_text.strip())
 
+                self.progress("tables")
                 tables = page.extract_tables()
                 for t_idx, table in enumerate(tables):
                     if not table:
@@ -256,6 +257,7 @@ class PDFParser(BaseParser):
             if pil_image is None:
                 return "[OCR failed - could not render page]"
 
+            self.progress("ocr")
             text = ocr_service.extract_text_from_image(pil_image)
             if text and text not in ("[OCR not available]", "[OCR failed]"):
                 return text

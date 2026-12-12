@@ -1,0 +1,364 @@
+.topbar strong {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.topbar .context {
+  border: 1px solid var(--line);
+  margin-inline: 4px;
+  gap: 6px;
+}
+.welcomeScroll,
+.thread {
+  min-height: 0;
+  overflow-y: auto;
+  flex: 1;
+  padding: 0 24px;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.welcome {
+  width: min(100%, 740px);
+  margin: auto;
+  padding: 36px 0 48px;
+}
+.welcome header {
+  text-align: center;
+  margin-bottom: 28px;
+}
+.heroMark {
+  width: 52px;
+  margin: 0 auto 20px;
+}
+.welcome h1 {
+  font-size: 32px;
+  letter-spacing: -0.048em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.welcome p {
+  margin-top: 10px;
+  font-size: 15px;
+  text-wrap: balance;
+}
+.composer {
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--line), var(--sub) 22%);
+  border-radius: 22px;
+  padding: 16px 14px 12px;
+  box-shadow:
+    0 4px 16px #10182809,
+    0 2px 4px #10182805;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.composer:focus-within,
+.drag {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.composer textarea {
+  font-size: 16px;
+  line-height: 1.6;
+  min-height: 46px;
+  max-height: min(24dvh, 200px);
+  border: 0;
+  outline: 0;
+  resize: none;
+  display: block;
+  padding: 2px 6px 8px;
+  scroll-margin-block: 80px;
+}
+.welcome textarea {
+  min-height: 66px;
+}
+.composer p.small {
+  font-size: 12px;
+  margin: 0 4px 8px;
+  text-align: left;
+}
+.toolbar {
+  gap: 4px;
+}
+.attach {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 20px;
+  margin-right: 4px;
+}
+.attach > svg:last-child {
+  display: none;
+}
+.toolbar .send {
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+}
+.toolbar .send:disabled {
+  opacity: 1;
+  background: var(--line);
+  color: var(--sub);
+}
+.toolbar .send svg {
+  width: 21px;
+  height: 21px;
+}
+.prompts {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.prompts button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  background: var(--bg);
+}
+.prompts button svg:first-child {
+  color: var(--brand);
+}
+.prompts button svg:last-child {
+  color: var(--muted);
+}
+.prompts button:hover {
+  background: var(--side);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.prompts button:hover svg:last-child {
+  color: var(--brand);
+}
+.disclaimer {
+  font-size: 12px;
+  text-align: center;
+  color: var(--sub);
+  padding: 12px 16px 16px;
+  text-wrap: balance;
+}
+.chips {
+  overflow: auto;
+  margin-bottom: 8px;
+  max-height: 110px;
+  flex-wrap: wrap;
+}
+.chip {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px 4px 3px 12px;
+  font-size: 12px;
+}
+.chip button.cut {
+  max-width: 180px;
+}
+.messages,
+.dock {
+  width: min(100%, 840px);
+  margin: 0 auto;
+}
+.messages article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 32px 0;
+}
+.dock {
+  position: relative;
+  width: min(calc(100% - 48px), 840px);
+  padding-top: 8px;
+}
+.jump {
+  position: absolute;
+  bottom: 100%;
+  left: calc(50% - 18px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  z-index: 2;
+}
+.bubble,
+.partial {
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bubble {
+  background: var(--soft);
+  border-radius: 18px 18px 4px 18px;
+  padding: 10px 16px;
+  width: fit-content;
+  margin-left: auto;
+  max-width: 85%;
+}
+.byline {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.actions {
+  gap: 0;
+  margin-top: 6px;
+}
+.actions svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.mine .actions {
+  justify-content: flex-end;
+}
+.prose {
+  font-size: 15px;
+  line-height: 1.78;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.prose p {
+  color: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+}
+.prose > * + * {
+  margin-top: 14px;
+}
+.prose h1,
+.prose h2 {
+  font-size: 20px;
+  margin-top: 20px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 6px;
+}
+.prose code,
+pre,
+.prose blockquote {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 3px 5px;
+  font-size: 14px;
+}
+.prose pre,
+.prose blockquote {
+  padding: 16px;
+  overflow: auto;
+}
+.prose th:not(:first-child),
+.prose td:not(:first-child) {
+  text-align: right;
+}
+.katex-display {
+  overflow: auto;
+}
+@container (max-width:680px) {
+  .welcomeScroll,
+  .thread {
+    padding: 0 16px;
+  }
+  .welcome {
+    padding: 24px 0;
+  }
+  .heroMark {
+    width: 42px;
+    margin-bottom: 14px;
+  }
+  .welcome h1 {
+    font-size: 26px;
+  }
+  .welcome p {
+    font-size: 14px;
+  }
+  .welcome header {
+    margin-bottom: 20px;
+  }
+  .prompts {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .prompts button {
+    padding: 11px 12px;
+    font-size: 13px;
+  }
+  .dock {
+    width: calc(100% - 24px);
+  }
+  .composer {
+    padding: 12px 10px 10px;
+    border-radius: 18px;
+  }
+  .toolbar {
+    gap: 0;
+  }
+  .toolbar .control {
+    padding: 6px 8px;
+  }
+  .mode > span,
+  .context > span {
+    display: none;
+  }
+  .disclaimer {
+    font-size: 11px;
+    padding: 8px 16px;
+  }
+  .welcome textarea {
+    min-height: 68px;
+  }
+  .actions .icon {
+    width: 36px;
+  }
+}
+@container (max-width:380px) {
+  .attach span,
+  .mode > svg:last-child {
+    display: none;
+  }
+  .topbar .control {
+    padding: 6px;
+  }
+  .topbar .context {
+    margin: 0;
+  }
+  .welcome h1 {
+    font-size: 24px;
+  }
+  .toolbar .control {
+    gap: 4px;
+  }
+}
+@media (max-height: 550px) {
+  .disclaimer {
+    display: none;
+  }
+  .dock {
+    padding-bottom: 6px;
+  }
+  .chips {
+    max-height: 46px;
+  }
+  .welcome {
+    padding-top: 16px;
+  }
+  .topbar {
+    min-height: 46px;
+    padding-block: 4px;
+  }
+}

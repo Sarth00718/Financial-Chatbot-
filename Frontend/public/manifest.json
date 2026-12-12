@@ -1,11 +1,11 @@
 {
-  "name": "FinChatBot - Financial AI Assistant",
-  "short_name": "FinChatBot",
+  "name": "FinChat AI \u2014 Financial Document Intelligence",
+  "short_name": "FinChat AI",
   "description": "AI-powered financial document analysis and chatbot",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "theme_color": "#087f68",
   "orientation": "portrait-primary",
   "icons": [
     {
@@ -21,5 +21,9 @@
       "purpose": "any"
     }
   ],
-  "categories": ["finance", "productivity", "business"]
+  "categories": [
+    "finance",
+    "productivity",
+    "business"
+  ]
 }

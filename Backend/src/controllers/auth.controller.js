@@ -70,6 +70,7 @@ export const register = asyncHandler(async (req, res) => {
     name: user.name,
     email: user.email,
     role: user.role,
+    authProvider: user.authProvider,
     isActive: user.isActive,
     createdAt: user.createdAt,
   };
@@ -132,6 +133,7 @@ export const login = asyncHandler(async (req, res) => {
     name: user.name,
     email: user.email,
     role: user.role,
+    authProvider: user.authProvider,
     isActive: user.isActive,
     lastLogin: user.lastLogin,
   };
@@ -232,6 +234,8 @@ export const changePassword = asyncHandler(async (req, res) => {
   }
 
   // Update password
+  user.resetHash=undefined;
+  user.resetExpires=undefined;
   user.password = newPassword;
   await user.save();
 

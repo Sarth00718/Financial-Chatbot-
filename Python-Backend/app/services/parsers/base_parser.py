@@ -21,6 +21,7 @@ class BaseParser(ABC):
             vision_callback: An optional function that takes (image_bytes, context_string)
                              and returns a description string using a vision LLM.
         """
+        self.progress = lambda stage: None
         self.text_splitter = text_splitter
         self.vision_callback = vision_callback
 

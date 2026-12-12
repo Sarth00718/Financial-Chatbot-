@@ -14,18 +14,10 @@ from langchain_core.messages import HumanMessage
 
 from app.core.settings import settings
 from app.services.vector_store import vector_store
+from app.services.parsers import PARSERS
 
-# Import parsers to ensure they are registered with ParserFactory
-from app.services.parsers.parser_factory import ParserFactory
-import app.services.parsers.basic_parsers
-import app.services.parsers.pdf_parser
 
 class DocumentProcessor:
-    """
-    Orchestrator for document processing.
-    Delegates actual parsing to specific Parser classes via ParserFactory.
-    """
-
     def __init__(self):
         """Initialize processor with text splitter and optional vision model"""
         self.text_splitter = RecursiveCharacterTextSplitter(
@@ -73,8 +65,6 @@ class DocumentProcessor:
 
                 logger.error(f"Failed to setup Gemini Vision: {e}")
                 self.gemini_vision_llm = None
-
-        self.vision_enabled = True
 
     def _describe_image_bytes(self, image_bytes: bytes, context: str = "") -> str:
         """
@@ -152,35 +142,17 @@ class DocumentProcessor:
             logger.error(f"Vision processing failed: {e}")
             return f"[Image/chart present - vision failed: {e}]"
 
-    def process_file(self, file_path: str, file_name: str) -> List[Document]:
-        """
-        Process any supported file format and return Document chunks.
-        Delegates to the appropriate parser registered in ParserFactory.
-        """
+    def process_file(self, file_path: str, file_name: str, progress=None) -> List[Document]:
+        ext = os.path.splitext(file_name)[1].lower()
+        parser_cls = PARSERS.get(ext)
+        if not parser_cls:
+            raise ValueError(f"Unsupported file type: {ext}")
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        parser_cls = ParserFactory.get_parser(file_name)
-        if not parser_cls:
-            print(
-                f"\n[WARNING] No explicit parser found for {file_name}. Falling back to PDFParser/TextParser."
-            )
-            try:
-                parser_cls = ParserFactory.get_parser("fallback.txt")
-                parser = parser_cls(self.text_splitter, self._describe_image_bytes)
-                return parser.extract(file_path, file_name)
-            except Exception:
-                parser_cls = ParserFactory.get_parser("fallback.pdf")
-
-        if not parser_cls:
-            raise ValueError(f"No parser available for file: {file_name}")
-
-        ext = os.path.splitext(file_name.lower())[1]
-        print(
-            f"\n[PARSER] Processing file: {file_name} with extension {ext} using {parser_cls.__name__}"
-        )
-
         parser = parser_cls(self.text_splitter, self._describe_image_bytes)
+        if progress:
+            parser.progress = progress
         return parser.extract(file_path, file_name)
 
     def process_document_pipeline(
@@ -204,7 +176,15 @@ class DocumentProcessor:
 
         try:
             # Step 1 - Extract
-            chunks = self.process_file(file_path, file_name)
+            self._notify_backend(document_id, "processing", stage="extracting")
+            reported = set()
+
+            def progress(stage):
+                if stage not in reported:
+                    reported.add(stage)
+                    self._notify_backend(document_id, "processing", stage=stage)
+
+            chunks = self.process_file(file_path, file_name, progress)
 
             # Enrich chunk metadata
             for chunk in chunks:
@@ -216,11 +196,17 @@ class DocumentProcessor:
 
             # Step 2 - Embed + store
             print(f"\n[VECTOR] Creating embeddings for {len(chunks)} chunks...")
-            vector_store.create_vector_store(chunks, vector_namespace)
+            if not chunks:
+                raise ValueError("No readable content")
+            self._notify_backend(document_id, "processing", stage="embedding")
+            vector_store.create_vector_store(
+                chunks, vector_namespace,
+                on_index=lambda: self._notify_backend(document_id, "processing", stage="indexing"),
+            )
 
             # Step 3 - Notify success
             print(f"\n[WEBHOOK] Notifying Node.js backend...")
-            self._notify_backend(document_id, status="processed")
+            self._notify_backend(document_id, status="processed", page_count=chunks[0].metadata.get("page_count"))
 
             print(f"\n{'='*60}")
             print(f"[OK] Pipeline completed successfully!")
@@ -230,21 +216,23 @@ class DocumentProcessor:
             print(f"\n{'='*60}")
             print(f"[ERROR] Pipeline failed: {e}")
             print(f"{'='*60}\n")
-            self._notify_backend(document_id, status="failed", error=str(e))
+            self._notify_backend(document_id, status="failed", error="Document processing failed")
 
     def _notify_backend(
         self,
         document_id: str,
         status: str,
         error: Optional[str] = None,
+        stage: Optional[str] = None,
+        page_count: Optional[int] = None,
     ) -> None:
         """Send status webhook to Node.js backend."""
         try:
             url = f"{settings.NODE_WEBHOOK_URL}/api/v1/documents/{document_id}/status"
-            payload = {"status": status}
+            payload = {"status": status, "stage": stage, "pageCount": page_count}
             if error:
                 payload["errorMessage"] = error
-            resp = requests.patch(url, json=payload, timeout=10)
+            resp = requests.patch(url, json=payload, headers={"x-webhook-secret": settings.WEBHOOK_SECRET}, timeout=10)
             if resp.status_code == 200:
                 print(f"[WEBHOOK] Notification sent (status={status})")
             else:

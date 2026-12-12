@@ -6,8 +6,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
-    "migrate": "node migrate-existing-data.js"
+    "test": "node --test tests/workspace.test.js",
+    "dev": "nodemon src/server.js"
   },
   "author": "FinChatBot Team",
   "license": "ISC",

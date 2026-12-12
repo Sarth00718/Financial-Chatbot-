@@ -16,7 +16,7 @@ export const errorHandler = (err, req, res, _next) => {
   let errors = err.errors || [];
 
   // Handle specific error types
-  
+
   // Mongoose validation error
   if (err.name === "ValidationError") {
     statusCode = 400;
@@ -55,14 +55,14 @@ export const errorHandler = (err, req, res, _next) => {
     }
   }
 
+  if (statusCode>=500){message="Service temporarily unavailable";errors=[]}
   // Log error
   logger.error(`${statusCode} - ${message}`, {
     method: req.method,
-    url: req.originalUrl,
+    url: req.path,
     ip: req.ip,
     userId: req.user?._id,
-    errors,
-    stack: err.stack,
+
   });
 
   // Send error response
@@ -71,6 +71,6 @@ export const errorHandler = (err, req, res, _next) => {
     statusCode,
     message,
     errors,
-    ...(process.env.NODE_ENV !== "production" && { stack: err.stack }),
+
   });
 };

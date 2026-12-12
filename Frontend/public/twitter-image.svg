@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 418">
-  <rect width="800" height="418" fill="#0f172a"/>
-  <text x="400" y="200" font-family="Arial, sans-serif" font-size="72" font-weight="bold" text-anchor="middle" fill="#2563eb">FinChatBot</text>
-  <text x="400" y="280" font-family="Arial, sans-serif" font-size="28" text-anchor="middle" fill="#94a3b8">Financial Document Analysis</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="#f7f8fa"/>
+<g transform="translate(544 130) scale(2.8)"><path fill="#098468" d="M11 2h18a9 9 0 0 1 9 9v15a9 9 0 0 1-9 9H17l-9 4v-4.5A9 9 0 0 1 2 26V11a9 9 0 0 1 9-9Z"/><path d="M10 21l7-4v10h-7zm10-6 10-6v6l-10 6z" fill="#fff"/><path d="m20 24 10-6v9H20z" fill="#82e5c4"/></g>
+<g font-family="Inter,Arial,sans-serif" text-anchor="middle">
+<text x="600" y="350" font-size="86" font-weight="bold" fill="#111827">FinChat AI</text>
+<text x="600" y="430" font-size="34" fill="#586273">Financial document analysis</text>
+</g></svg>

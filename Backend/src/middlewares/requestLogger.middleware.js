@@ -16,7 +16,7 @@ export const requestLogger = (req, res, next) => {
     const duration = Date.now() - startTime;
     const logData = {
       method: req.method,
-      url: req.originalUrl,
+      url: req.path,
       statusCode: res.statusCode,
       duration: `${duration}ms`,
       ip: req.ip,
