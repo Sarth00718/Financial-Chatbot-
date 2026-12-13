@@ -22,9 +22,9 @@ class RAGChatService(RAGCore):
     """
 
     async def _classify_intent(self, question: str) -> dict:
-        prompt = PromptTemplate.from_template(INTENT_CLASSIFICATION_PROMPT)
-        chain = prompt | self.llm | StrOutputParser()
-        raw_answer = await chain.ainvoke({"question": question})
+        raw_answer = await self._invoke_llm(
+            INTENT_CLASSIFICATION_PROMPT, {"question": question}, stream_output=False
+        )
         parsed = self._parse_json_output(raw_answer)
         if isinstance(parsed, dict) and "intent" in parsed:
             return parsed
@@ -169,9 +169,9 @@ class RAGChatService(RAGCore):
 
     async def _run_non_rag(self, prompt_template: str, question: str, chat_history: List[Dict[str, str]]) -> Dict:
         history = self._format_chat_history(chat_history)
-        prompt = PromptTemplate.from_template(prompt_template)
-        chain = prompt | self.llm | StrOutputParser()
-        raw_answer = await generate(chain, {"chat_history": history, "question": question})
+        raw_answer = await self._invoke_llm(
+            prompt_template, {"chat_history": history, "question": question}, stream_output=True
+        )
 
         parsed = self._parse_json_output(raw_answer)
         if isinstance(parsed, dict):

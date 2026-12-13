@@ -415,6 +415,29 @@ class RAGCore:
             real.append(v)
         return real
 
+    async def _invoke_llm(
+        self, prompt_template: str, variables: Dict, stream_output: bool = False
+    ) -> str:
+        """Invoke primary LLM (Gemini) with safe fallback to Groq when distinct."""
+        prompt = PromptTemplate.from_template(prompt_template)
+
+        async def _run(llm_client):
+            chain = prompt | llm_client | StrOutputParser()
+            if stream_output:
+                return await generate(chain, variables)
+            return await chain.ainvoke(variables)
+
+        if self.gemini_llm:
+            try:
+                return await _run(self.gemini_llm)
+            except Exception as e:
+                print(f"[LLM WARNING] Primary provider failed ({type(e).__name__}); checking fallback")
+
+        if self.groq_llm and self.groq_llm is not self.gemini_llm:
+            return await _run(self.groq_llm)
+
+        raise RuntimeError("No available LLM provider succeeded")
+
     async def _run_rag_chain(
         self,
         prompt_template: str,
@@ -485,23 +508,8 @@ invent missing periods, points, or values. Otherwise leave visualizations empty.
                 else:
                     prompt_template += json_instruction
 
-        prompt = PromptTemplate.from_template(prompt_template)
         print("[LLM] Generating answer...")
-
-        raw_answer = None
-        if self.gemini_llm:
-            try:
-                chain = prompt | self.gemini_llm | StrOutputParser()
-                raw_answer = await generate(chain, variables)
-                print("[LLM] Answer generated via Gemini")
-            except Exception as e:
-                print("[LLM WARNING] Trying fallback provider")
-
-        if raw_answer is None:
-            chain = prompt | self.groq_llm | StrOutputParser()
-            raw_answer = await generate(chain, variables)
-            print("[LLM] Answer generated")
-
+        raw_answer = await self._invoke_llm(prompt_template, variables, stream_output=True)
         citations = self._build_citations(relevant_docs)
 
         print("[OK] Answer generated")

@@ -26,11 +26,9 @@ class RAGAuditService(RAGCore):
             return '{"error": "No financial data found in the documents."}'
 
         context = self._format_documents(docs)
-        prompt = PromptTemplate.from_template(AUDIT_SUMMARY_PROMPT)
-        chain = prompt | self.llm | StrOutputParser()
 
         try:
-            raw = await chain.ainvoke({"context": context})
+            raw = await self._invoke_llm(AUDIT_SUMMARY_PROMPT, {"context": context}, stream_output=False)
             raw = (
                 raw.strip()
                 .removeprefix("```json")

@@ -8,7 +8,8 @@ import { Copy, Pencil, RefreshCw, Repeat2, ThumbsDown, ThumbsUp, Volume2 } from 
 import toast from 'react-hot-toast'
 import { chats, errorText } from '../../utils/api'
 import { Icon } from '../../components/ui/Controls'
-import { Citations } from '../documents/FileControls'
+import { useWorkspace } from '../../components/layout/AppShell'
+import { Citations, FileIcon } from '../documents/FileControls'
 import Export from '../../components/ExportReports'
 const Results = lazy(() => import('../analytics/Results'))
 export function Prose({ text }) {
@@ -38,8 +39,15 @@ export function Prose({ text }) {
 }
 export default function Message({ message: m, fill, resend, disabled }) {
   const mine = m.role === 'user'
+  const { library, inspect } = useWorkspace()
   const [rating, set] = useState(m.feedback),
     [saving, wait] = useState(false)
+  const attachments = mine
+    ? (m.sourceDocuments || []).map((id) => ({
+        id,
+        doc: library.list.find((d) => d._id === id),
+      }))
+    : []
   let text = m.content,
     charts = m.visualizationsData || [],
     insights = m.insightsData
@@ -82,7 +90,32 @@ export default function Message({ message: m, fill, resend, disabled }) {
   return (
     <article className={mine ? 'mine' : 'assistant'}>
       {mine ? (
-        <div className="bubble">{text}</div>
+        <>
+          {attachments.length > 0 && (
+            <div className="attachments">
+              {attachments.map(({ id, doc }) =>
+                doc ? (
+                  <button
+                    key={id}
+                    type="button"
+                    className="row attachment"
+                    title={doc.fileName}
+                    onClick={() => inspect({ doc })}
+                  >
+                    <FileIcon name={doc.fileName} />
+                    <span className="cut">{doc.fileName}</span>
+                  </button>
+                ) : (
+                  <span key={id} className="row attachment muted">
+                    <FileIcon name="document" />
+                    <span>Unavailable document</span>
+                  </span>
+                ),
+              )}
+            </div>
+          )}
+          <div className="bubble">{text}</div>
+        </>
       ) : (
         <>
           <div className="row byline">

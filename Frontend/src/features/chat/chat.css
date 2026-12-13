@@ -218,6 +218,27 @@
 .mine .actions {
   justify-content: flex-end;
 }
+.mine .attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.mine .attachment {
+  max-width: 240px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: var(--bg);
+}
+.mine button.attachment:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.mine .attachment.muted {
+  color: var(--sub);
+}
 .prose {
   font-size: 15px;
   line-height: 1.78;

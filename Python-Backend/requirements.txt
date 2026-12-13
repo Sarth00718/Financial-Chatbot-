@@ -1,5 +1,6 @@
 # Web Framework
 fastapi==0.115.0
+starlette==0.38.6
 uvicorn[standard]==0.32.0
 
 # Data Validation
