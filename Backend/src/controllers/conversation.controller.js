@@ -72,7 +72,8 @@ export const getConversationById = asyncHandler(async (req, res) => {
     .sort({ createdAt: "asc" })
     .select(
       "role content citations feedback sourceDocuments createdAt documentsData insightsData generalData visualizationsData featureUsed analysisType",
-    );
+    )
+    .populate("sourceDocuments", "fileName fileType fileSize status pageCount vectorNamespace");
 
   return res
     .status(200)

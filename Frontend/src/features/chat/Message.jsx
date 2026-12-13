@@ -4,7 +4,7 @@ import gfm from 'remark-gfm'
 import math from 'remark-math'
 import katex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
-import { Copy, Pencil, RefreshCw, Repeat2, ThumbsDown, ThumbsUp, Volume2 } from 'lucide-react'
+import { Copy, Eye, Pencil, RefreshCw, Repeat2, ThumbsDown, ThumbsUp, Volume2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { chats, errorText } from '../../utils/api'
 import { Icon } from '../../components/ui/Controls'
@@ -43,10 +43,12 @@ export default function Message({ message: m, fill, resend, disabled }) {
   const [rating, set] = useState(m.feedback),
     [saving, wait] = useState(false)
   const attachments = mine
-    ? (m.sourceDocuments || []).map((id) => ({
-        id,
-        doc: library.list.find((d) => d._id === id),
-      }))
+    ? (m.sourceDocuments || []).map((item) => {
+        const id = typeof item === 'string' ? item : item?._id
+        const fromLibrary = library.list.find((d) => d._id === id)
+        const doc = fromLibrary || (item && typeof item === 'object' && item.fileName ? item : null)
+        return { id: id || doc?.fileName, doc }
+      })
     : []
   let text = m.content,
     charts = m.visualizationsData || [],
@@ -92,26 +94,32 @@ export default function Message({ message: m, fill, resend, disabled }) {
       {mine ? (
         <>
           {attachments.length > 0 && (
-            <div className="attachments">
-              {attachments.map(({ id, doc }) =>
-                doc ? (
+            <div className="attachments" aria-label="Attached documents">
+              {attachments.map(({ id, doc }) => {
+                const ext = doc?.fileName?.includes('.')
+                  ? doc.fileName.split('.').pop().toUpperCase()
+                  : ''
+                return doc ? (
                   <button
                     key={id}
                     type="button"
                     className="row attachment"
-                    title={doc.fileName}
+                    aria-label={'Preview ' + doc.fileName}
+                    title={'Preview ' + doc.fileName}
                     onClick={() => inspect({ doc })}
                   >
                     <FileIcon name={doc.fileName} />
                     <span className="cut">{doc.fileName}</span>
+                    {ext && <span className="ext">{ext}</span>}
+                    <Eye className="previewIcon" size={13} aria-hidden="true" />
                   </button>
                 ) : (
                   <span key={id} className="row attachment muted">
                     <FileIcon name="document" />
                     <span>Unavailable document</span>
                   </span>
-                ),
-              )}
+                )
+              })}
             </div>
           )}
           <div className="bubble">{text}</div>

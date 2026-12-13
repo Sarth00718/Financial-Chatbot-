@@ -8,6 +8,12 @@ import { DOCUMENT_STATUS } from "../config/constants.js";
 
 const documentSchema = new mongoose.Schema(
   {
+    // Reference to the user who owns this document
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    },
     // Reference to the conversation this document belongs to
     conversation: {
       type: mongoose.Schema.Types.ObjectId,
@@ -19,6 +25,12 @@ const documentSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    // SHA-256 content hash for per-user deduplication
+    fileHash: {
+      type: String,
+      trim: true,
+      index: true,
     },
     // Local file path (replaces S3 URL)
     fileSize: Number,

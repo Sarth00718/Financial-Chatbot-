@@ -11,12 +11,17 @@ class Settings(BaseSettings):
     )
     GROQ_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.5-flash"
-    LLM_MODEL: str = "openai/gpt-oss-20b"
-    DEFAULT_PROVIDER: Literal["groq", "gemini"] = "groq"
-    LLM_TEMPERATURE: float = Field(0, ge=0, le=1)
-    LLM_MAX_TOKENS: int = Field(2000, ge=1, le=8192)
-    LLM_TIMEOUT: int = Field(60, ge=1, le=300)
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
+
+    # Groq API Key (Fallback provider)
+    GROQ_API_KEY: str
+
+    # Optional: Your site URL and app name (not needed for Groq)
+    OPENROUTER_SITE_URL: str = ""
+    OPENROUTER_APP_NAME: str = "FinChatBot"
+
+    # Node.js Backend URL (for webhook callbacks)
     WEBHOOK_SECRET: str = ""
     NODE_WEBHOOK_URL: str = "http://127.0.0.1:8000"
     PORT: int = 5000

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   uploadDocuments,
+  checkDuplicates,
   updateDocumentStatus,
   getConversationDocuments,
   deleteDocument,
@@ -37,6 +38,7 @@ router.patch("/:documentId/status", webhookAuth, updateDocumentStatus);
 // All other routes require user authentication
 router.use(authenticate);
 router.get("/", listDocuments);
+router.post("/check-duplicates", checkDuplicates);
 router.get("/:documentId/file", download);
 router.patch("/:documentId", rename);
 router.post("/:documentId/retry", uploadLimiter, retry);

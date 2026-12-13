@@ -21,13 +21,63 @@ class RAGChatService(RAGCore):
     """
 
     async def _classify_intent(self, question: str) -> dict:
-        prompt = PromptTemplate.from_template(INTENT_CLASSIFICATION_PROMPT)
-        chain = prompt | self.llm | StrOutputParser()
-        raw_answer = await chain.ainvoke({"question": question})
+        raw_answer = await self._invoke_llm(
+            INTENT_CLASSIFICATION_PROMPT, {"question": question}, stream_output=False
+        )
         parsed = self._parse_json_output(raw_answer)
         if isinstance(parsed, dict) and "intent" in parsed:
             return parsed
         return {"intent": "general_conversation", "requires_document_context": False}
+
+    async def _rewrite_followup_query(
+        self, question: str, chat_history: List[Dict[str, str]]
+    ) -> str:
+        """Rewrite contextual follow-up questions into standalone FAISS retrieval queries."""
+        base_query = self._retrieval_query(question)
+        if not chat_history:
+            return base_query
+
+        q_lower = (question or "").strip().lower()
+        words = q_lower.split()
+        followup_markers = {
+            "it", "its", "this", "that", "these", "those", "them", "they",
+            "more", "why", "how", "compare", "example", "examples",
+            "explain", "elaborate", "details", "detail", "above", "previous",
+            "same", "else", "continue", "further", "clarify", "summarize",
+        }
+        is_followup = len(words) <= 8 or any(w.strip("?!.,") in followup_markers for w in words)
+        if not is_followup:
+            return base_query
+
+        recent = chat_history[-6:]
+        history_text = self._format_chat_history(recent)
+        rewrite_prompt = (
+            "Rewrite the follow-up question into a concise standalone search query for retrieving "
+            "relevant passages from financial documents. Resolve all pronouns and implicit references "
+            "using the conversation history. Return ONLY the rewritten search query, with no quotes or explanation.\n\n"
+            "Conversation history:\n{chat_history}\n\n"
+            "Follow-up question: {question}\n\n"
+            "Standalone search query:"
+        )
+        try:
+            emit(status="Understanding follow-up context")
+            rewritten = await self._invoke_llm(
+                rewrite_prompt,
+                {"chat_history": history_text, "question": question},
+                stream_output=False,
+            )
+            cleaned = (rewritten or "").strip().strip('"').strip("'")
+            if cleaned and len(cleaned) <= 300:
+                print(f"  [REWRITE] '{question}' -> '{cleaned}'")
+                return cleaned
+        except Exception as e:
+            print(f"[WARNING] Query rewrite failed ({type(e).__name__}); using fallback")
+
+        last_user = next(
+            (m.get("content", "") for m in reversed(recent) if m.get("role") == "user" and m.get("content")),
+            "",
+        )
+        return f"{last_user} {question}".strip() if last_user else base_query
 
     def _retrieval_query(self, question: str) -> str:
         """Expand generic/mode-name queries so FAISS retrieves representative document chunks."""
@@ -64,8 +114,9 @@ class RAGChatService(RAGCore):
             return await self.general_conversation(question, chat_history)
 
         # Fallback to standard Smart Chat Document Q&A
+        search_query = await self._rewrite_followup_query(question, chat_history)
         relevant_docs, context, error_resp = self._get_document_context(
-            self._retrieval_query(question), namespaces
+            search_query, namespaces
         )
         if error_resp:
             return error_resp
@@ -78,8 +129,9 @@ class RAGChatService(RAGCore):
         )
 
     async def document_analysis(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
+        search_query = await self._rewrite_followup_query(question, chat_history)
         relevant_docs, context, error_resp = self._get_document_context(
-            self._retrieval_query(question), namespaces
+            search_query, namespaces
         )
         if error_resp:
             return error_resp
@@ -92,8 +144,9 @@ class RAGChatService(RAGCore):
         )
 
     async def analytical_insights(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
+        search_query = await self._rewrite_followup_query(question, chat_history)
         relevant_docs, context, error_resp = self._get_document_context(
-            self._retrieval_query(question), namespaces
+            search_query, namespaces
         )
         if error_resp:
             return error_resp

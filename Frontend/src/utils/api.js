@@ -121,7 +121,8 @@ export const chats = {
   },
 }
 export const docs = {
-  list: (signal) => api.get('/documents', { signal }),
+  list: () => api.get('/documents'),
+  checkDuplicates: (files, signal) => api.post('/documents/check-duplicates', { files }, { signal }),
   upload: (conversationId, files, progress, signal) => {
     const data = new FormData()
     data.set('conversationId', conversationId)

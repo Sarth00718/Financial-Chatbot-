@@ -11,10 +11,71 @@ import { Conversation } from "../models/Conversation.model.js";
 
 import axios from "axios";
 import mongoose from "mongoose";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { ALLOWED_FILE_TYPES, UPLOADS_DIR } from "../config/constants.js";
-import logger from "../services/logger.service.js";
+import logger from "../utils/logger.js";
+
+async function computeFileHash(filePath) {
+  const buffer = await fs.readFile(filePath);
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+/**
+ * Check for existing user documents by content hash (or legacy name+size)
+ * POST /api/v1/documents/check-duplicates
+ */
+export const checkDuplicates = asyncHandler(async (req, res) => {
+  const items = Array.isArray(req.body?.files) ? req.body.files : [];
+  if (!items.length) {
+    return res.json(new ApiResponse(200, { matches: [] }, "No files to check"));
+  }
+
+  const userConvIds = await Conversation.distinct("_id", { user: req.user._id });
+  if (!userConvIds.length) {
+    return res.json(new ApiResponse(200, { matches: [] }, "No duplicates found"));
+  }
+
+  const hashes = items.map((f) => f.fileHash).filter((h) => typeof h === "string" && h.length === 64);
+  const existingByHash = hashes.length
+    ? await Document.find({
+      conversation: { $in: userConvIds },
+      fileHash: { $in: hashes },
+    })
+      .select("fileName fileType fileSize status stage pageCount errorMessage fileHash conversation vectorNamespace createdAt")
+      .sort({ createdAt: -1 })
+      .lean()
+    : [];
+
+  const matches = [];
+  for (const item of items) {
+    let found = item.fileHash
+      ? existingByHash.find((d) => d.fileHash === item.fileHash)
+      : null;
+
+    if (!found && item.fileName && Number.isFinite(item.fileSize)) {
+      found = await Document.findOne({
+        conversation: { $in: userConvIds },
+        fileName: item.fileName,
+        fileSize: item.fileSize,
+        $or: [{ fileHash: { $exists: false } }, { fileHash: null }, { fileHash: "" }],
+      })
+        .select("fileName fileType fileSize status stage pageCount errorMessage fileHash conversation vectorNamespace createdAt")
+        .sort({ createdAt: -1 })
+        .lean();
+    }
+
+    if (found) {
+      matches.push({
+        clientKey: `${item.fileName}:${item.fileSize}:${item.fileHash || ""}`,
+        document: found,
+      });
+    }
+  }
+
+  return res.json(new ApiResponse(200, { matches }, "Duplicate check complete"));
+});
 
 /**
  * Upload documents to a conversation
@@ -55,61 +116,123 @@ export const uploadDocuments = asyncHandler(async (req, res) => {
   const files = req.files || [];
   if (!files.length) throw new ApiError(400, "No files uploaded");
   const { conversationId } = req.body;
-  const created = [];
-  let linked = false;
-  try {
-    if (!mongoose.isObjectIdOrHexString(conversationId))
-      throw new ApiError(400, "Invalid conversation");
-    const owner = { _id: conversationId, user: req.user._id };
-    if (!(await Conversation.exists(owner)))
-      throw new ApiError(404, "Conversation unavailable");
-    for (const file of files) {
-      const contentHash = await fingerprint(file);
-      created.push(
-        await Document.create({
-          conversation: conversationId,
-          fileName: file.originalname,
-          fileSize: file.size,
-          filePath: file.path,
-          fileType: file.mimetype,
-          status: "processing",
-          vectorNamespace: "doc-" + randomUUID(),
-          contentHash,
-        }),
-      );
+  const files = req.files;
+
+  // Validate input
+  if (!files || files.length === 0) {
+    throw new ApiError(400, "No files uploaded");
+  }
+
+  if (!mongoose.isValidObjectId(conversationId)) {
+    throw new ApiError(400, "Invalid conversation ID");
+  }
+
+  // Verify conversation exists and belongs to user
+  const conversation = await Conversation.findOne({
+    _id: conversationId,
+    user: req.user._id,
+  });
+
+  if (!conversation) {
+    throw new ApiError(404, "Conversation not found");
+  }
+
+  const userConvIds = await Conversation.distinct("_id", { user: req.user._id });
+
+  // Process each uploaded file
+  const uploadedDocuments = [];
+
+  for (const file of files) {
+    const fileHash = await computeFileHash(file.path);
+    const existing = await Document.findOne({
+      conversation: { $in: userConvIds },
+      fileHash,
+    }).sort({ createdAt: -1 });
+
+    if (existing) {
+      if (existing.status === "failed") {
+        let keepNewFile = false;
+        try {
+          await fs.access(existing.filePath);
+        } catch {
+          keepNewFile = true;
+        }
+        if (keepNewFile) {
+          existing.filePath = file.path;
+        } else {
+          await fs.unlink(file.path).catch(() => { });
+        }
+        existing.status = "processing";
+        existing.stage = null;
+        existing.errorMessage = null;
+        await existing.save();
+        processDocument(existing);
+        uploadedDocuments.push({ ...existing.toObject(), retried: true });
+      } else {
+        await fs.unlink(file.path).catch(() => { });
+        uploadedDocuments.push({ ...existing.toObject(), reused: true });
+      }
+      continue;
     }
-    const add = { $each: created.map((d) => d._id) };
-    const update = await Conversation.updateOne(owner, {
-      $addToSet: { documents: add, sourceIds: add },
+
+    // Create document record
+    const document = await Document.create({
+      user: req.user._id,
+      conversation: conversationId,
+      fileName: file.originalname,
+      fileSize: file.size,
+      fileHash,
+      filePath: file.path, // Store full path for Python service access
+      fileType: file.mimetype,
+      status: "processing",
+      vectorNamespace: `doc-${uuidv4()}`, // Unique namespace for vector storage
     });
-    if (!update.matchedCount)
-      throw new ApiError(409, "Conversation unavailable");
-    linked = true;
-    for (const doc of created) processDocument(doc);
-    res.status(201).json(
+
+    // Create system message to notify user
+    await Message.create({
+      conversation: conversationId,
+      role: "system",
+      content: `File uploaded: ${document.fileName}. Processing...`,
+    });
+
+    // Trigger Python service to process document (fire-and-forget)
+    processDocument(document);
+    uploadedDocuments.push(document);
+  }
+
+  // Add document references to conversation without duplicates
+  const documentIds = uploadedDocuments.map((doc) => doc._id);
+  await Conversation.findByIdAndUpdate(conversationId, {
+    $addToSet: {
+      documents: { $each: documentIds },
+      sourceIds: { $each: documentIds },
+    },
+  });
+
+  const reusedCount = uploadedDocuments.filter((d) => d.reused).length;
+  const retriedCount = uploadedDocuments.filter((d) => d.retried).length;
+  const newCount = uploadedDocuments.length - reusedCount - retriedCount;
+
+  const summaryParts = [];
+  if (newCount) summaryParts.push(`${newCount} uploaded`);
+  if (reusedCount) summaryParts.push(`${reusedCount} attached from library`);
+  if (retriedCount) summaryParts.push(`${retriedCount} retried`);
+
+  return res
+    .status(201)
+    .json(
       new ApiResponse(
         201,
-        created.map(({ _id, fileName, status, fileSize, fileType }) => ({
-          _id,
-          fileName,
-          status,
-          fileSize,
-          fileType,
-        })),
+        uploadedDocuments,
+        `${summaryParts.join(", ") || "Upload complete"}.`,
       ),
     );
-  } finally {
-    if (!linked) {
-      if (created.length)
-        await Document.deleteMany({ _id: { $in: created.map((d) => d._id) } });
-      await Promise.all(
-        files.map((f) =>
-          fs.unlink(f.path).catch(() => logger.warn("Upload cleanup failed")),
-        ),
-      );
-    }
-  }
 });
+
+/**
+ * Webhook endpoint for Python service to update document status
+ * PATCH /api/v1/documents/:documentId/status
+ */
 export const updateDocumentStatus = asyncHandler(async (req, res) => {
   const { documentId } = req.params;
   const { status, errorMessage, stage, pageCount } = req.body;
@@ -216,7 +339,7 @@ function processDocument(doc) {
     });
 }
 const fields =
-  "fileName fileType fileSize conversation status stage pageCount lastAnalyzed createdAt vectorNamespace";
+  "fileName fileType fileSize fileHash conversation status stage pageCount errorMessage lastAnalyzed createdAt vectorNamespace";
 export const listDocuments = asyncHandler(async (req, res) => {
   const ids = await Conversation.distinct("_id", { user: req.user._id });
   await Document.updateMany(

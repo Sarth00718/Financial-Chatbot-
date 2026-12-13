@@ -106,7 +106,7 @@ export default function Chat() {
     fail(null)
     setLoading(!!id)
     setMode('Smart_Chat')
-    select(params.get('docs')?.split(',') || [])
+    select(params.get('docs')?.split(',').filter(Boolean) || [])
     if (!id) return
     const controller = new AbortController()
     chats
@@ -256,11 +256,18 @@ export default function Chat() {
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
   }
+  function updateSelection(nextOrUpdater) {
+    select((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater
+      if (id) chats.update(id, { sourceIds: next }).catch(() => {})
+      return next
+    })
+  }
   const composer = (
     <Composer
       {...{ field, input, setInput, send, cancel, files, attach, blocked, mode }}
       busy={!!generation && !problem}
-      remove={(x) => select((prev) => prev.filter((v) => v !== x))}
+      remove={(x) => updateSelection((prev) => prev.filter((v) => v !== x))}
       preview={(doc) => inspect({ doc })}
       pick={() => pick(true)}
     />
@@ -361,7 +368,7 @@ export default function Chat() {
       {picker && (
         <FilePicker
           selected={selected}
-          apply={select}
+          apply={updateSelection}
           close={() => pick(false)}
           add={() => attach()}
         />

@@ -403,13 +403,235 @@ class RAGCore:
                 numeric = [float(d) for d in all_data]
                 if numeric == list(range(len(numeric))):
                     continue
-                choice = part.choices[0]
-                if choice.delta.content:
-                    yield choice.delta.content
-                if choice.finish_reason == "stop":
-                    finished = True
-        if not finished:
-            raise ValueError("Incomplete provider output")
+            except (TypeError, ValueError):
+                pass
+            real.append(v)
+        return real
 
-    async def ainvoke(self, variables):
-        return "".join([chunk async for chunk in self.astream(variables)])
+    async def _invoke_llm(
+        self, prompt_template: str, variables: Dict, stream_output: bool = False
+    ) -> str:
+        """Invoke primary LLM (Gemini) with safe fallback to Groq when distinct."""
+        prompt = PromptTemplate.from_template(prompt_template)
+
+        async def _run(llm_client):
+            chain = prompt | llm_client | StrOutputParser()
+            if stream_output:
+                return await generate(chain, variables)
+            return await chain.ainvoke(variables)
+
+        if self.gemini_llm:
+            try:
+                return await _run(self.gemini_llm)
+            except Exception as e:
+                print(f"[LLM WARNING] Primary provider failed ({type(e).__name__}); checking fallback")
+
+        if self.groq_llm and self.groq_llm is not self.gemini_llm:
+            return await _run(self.groq_llm)
+
+        raise RuntimeError("No available LLM provider succeeded")
+
+    async def _run_rag_chain(
+        self,
+        prompt_template: str,
+        variables: Dict,
+        relevant_docs: List[Document],
+        strict_json: bool = False,
+    ) -> Dict:
+        if strict_json:
+            json_instruction = """
+
+CRITICAL INSTRUCTION: You MUST format your entire response as a single valid JSON object. Do not wrap the JSON in Markdown block quotes, just return the raw JSON object.
+
+ABSOLUTELY FORBIDDEN: The "answer" field MUST contain ONLY plain markdown text and natural language. Never include raw JSON syntax inside the answer field. Put all chart/visualization data exclusively in the separate "visualizations" array. Use markdown tables for tabular data.
+
+The JSON object must have exactly this structure:
+{{
+  "answer": "Your detailed answer in markdown format.",
+  "documents": {{
+    "referenced_documents": [],
+    "pages_used": [],
+    "matching_text": [],
+    "confidence_score": "High/Medium/Low"
+  }},
+  "insights": {{
+    "executive_summary": "Short summary",
+    "key_findings": []
+  }},
+  "general": {{
+    "entities": [],
+    "dates": [],
+    "companies": [],
+    "currency": [],
+    "keywords": []
+  }},
+  "visualizations": [
+    {{
+      "title": "Chart Title",
+      "type": "line|bar|pie|area|radar|composed",
+      "xAxis": ["label1", "label2"],
+      "series": [
+        {{
+          "name": "Series Name",
+          "data": [10, 20]
+        }}
+      ]
+    }}
+  ]
+}}
+
+If you do not have data for a specific field, leave it empty or null. But always return this exact JSON structure. Do NOT include markdown code blocks around your response, just the raw JSON text. Do NOT generate Python scripts, Plotly, or Matplotlib code. Only generate this JSON format.
+
+VISUALIZATION RULE: ONLY populate visualizations if the document contains ACTUAL explicit numerical data (specific figures, percentages, or counts stated verbatim in the document). Do NOT invent or estimate numbers. If no chartable data exists, set visualizations to [].
+
+CRITICAL: You are a document-grounded AI. Your ONLY knowledge source is the document context provided. If you cannot find the answer, set "answer" to "I searched the uploaded document but couldn't find information about that topic."
+"""
+            if (
+                "CRITICAL INSTRUCTION: You MUST format your entire response as a single valid JSON object"
+                not in prompt_template
+            ):
+                if variables.get("analysis_type") == "kpi_extraction":
+                    # Keep the per-metric insights array required by the KPI prompt.
+                    prompt_template += """
+Use the insights schema above. For explicit multi-period data, visualizations may contain
+objects with title (including units), type (line or bar), xAxis (period strings), and
+series (objects with name and a data array of matching numbers). Do not mix units or
+invent missing periods, points, or values. Otherwise leave visualizations empty.
+"""
+                else:
+                    prompt_template += json_instruction
+
+        prompt = PromptTemplate.from_template(prompt_template)
+        print("[LLM] Generating answer...")
+
+        raw_answer = None
+        if self.gemini_llm:
+            try:
+                chain = prompt | self.gemini_llm | StrOutputParser()
+                raw_answer = await generate(chain, variables)
+                print("[LLM] Answer generated via Gemini")
+            except Exception as e:
+                print("[LLM WARNING] Trying fallback provider")
+
+        if raw_answer is None:
+            chain = prompt | self.groq_llm | StrOutputParser()
+            raw_answer = await generate(chain, variables)
+            print("[LLM] Answer generated")
+
+        citations = self._build_citations(relevant_docs)
+
+        print("[OK] Answer generated")
+
+        def _normalize_insights(raw):
+            """Normalize insights to always return a list for enterprise responses."""
+            if isinstance(raw, list):
+                return raw
+            if isinstance(raw, dict):
+                # Convert dict format to list format
+                items = []
+                if raw.get("executive_summary"):
+                    items.append({
+                        "title": "Executive Summary",
+                        "description": str(raw["executive_summary"]),
+                        "category": "Summary"
+                    })
+                if raw.get("key_findings"):
+                    for finding in (raw["key_findings"] if isinstance(raw["key_findings"], list) else [raw["key_findings"]]):
+                        items.append({
+                            "title": "Key Finding",
+                            "description": str(finding),
+                            "category": "Finding"
+                        })
+                if raw.get("trends"):
+                    for trend in (raw["trends"] if isinstance(raw["trends"], list) else [raw["trends"]]):
+                        items.append({
+                            "title": "Trend",
+                            "description": str(trend),
+                            "category": "Trend"
+                        })
+                if raw.get("swot"):
+                    for swot_item in (raw["swot"] if isinstance(raw["swot"], list) else [raw["swot"]]):
+                        items.append({
+                            "title": "SWOT Analysis",
+                            "description": str(swot_item),
+                            "category": "SWOT"
+                        })
+                return items
+            return []
+
+        parsed = self._parse_json_output(raw_answer) if strict_json else None
+        if strict_json and isinstance(parsed, dict):
+            raw_answer_text = parsed.get("answer", "")
+            if not raw_answer_text or str(raw_answer_text).strip().startswith("{"):
+                nested = self._parse_json_output(str(raw_answer_text))
+                if isinstance(nested, dict) and nested.get("answer"):
+                    raw_answer_text = nested["answer"]
+                else:
+                    raw_answer_text = self._extract_answer_from_raw(raw_answer)
+            if not raw_answer_text or not raw_answer_text.strip():
+                raw_answer_text = self._extract_answer_from_raw(raw_answer)
+            raw_answer_text = self._clean_answer_text(raw_answer_text)
+            return {
+                "analysisType": parsed.get(
+                    "analysisType", variables.get("analysis_type")
+                ),
+                "answer": raw_answer_text,
+                "citations": citations,
+                "documents": parsed.get("documents", {}),
+                "insights": _normalize_insights(parsed.get("insights", [])),
+                "general": parsed.get("general", {}),
+                "visualizations": self._filter_real_visualizations(
+                    parsed.get("visualizations", [])
+                ),
+                "metadata": parsed.get("metadata", {}),
+            }
+
+        if strict_json:
+            print(
+                "[WARNING] Strict JSON mode failed to parse LLM output, falling back to raw string"
+            )
+            answer_only = self._extract_answer_from_raw(raw_answer)
+            return {
+                "analysisType": variables.get("analysis_type"),
+                "answer": answer_only,
+                "citations": citations,
+                "documents": {},
+                "insights": [],
+                "general": {},
+                "visualizations": [],
+                "metadata": {},
+            }
+
+        parsed = self._parse_json_output(raw_answer)
+        if isinstance(parsed, dict):
+            raw_answer_text = parsed.get("answer", "")
+            if not raw_answer_text or str(raw_answer_text).strip().startswith("{"):
+                raw_answer_text = self._extract_answer_from_raw(raw_answer)
+            if not raw_answer_text or not raw_answer_text.strip():
+                raw_answer_text = raw_answer
+            raw_answer_text = self._clean_answer_text(raw_answer_text)
+            return {
+                "answer": raw_answer_text,
+                "analysisType": parsed.get(
+                    "analysisType", variables.get("analysis_type")
+                ),
+                "citations": citations,
+                "documents": parsed.get("documents", {}),
+                "insights": _normalize_insights(parsed.get("insights", [])),
+                "general": parsed.get("general", {}),
+                "visualizations": self._filter_real_visualizations(
+                    parsed.get("visualizations", [])
+                ),
+                "metadata": parsed.get("metadata", {}),
+            }
+
+        answer_only = self._extract_answer_from_raw(raw_answer)
+        return {
+            "answer": answer_only,
+            "citations": citations,
+            "documents": {},
+            "insights": [],
+            "general": {},
+            "visualizations": [],
+            "metadata": {},
+        }

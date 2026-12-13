@@ -224,17 +224,38 @@
   justify-content: flex-end;
   gap: 6px;
   margin-bottom: 6px;
+  max-width: 100%;
 }
 .mine .attachment {
-  max-width: 240px;
+  max-width: min(260px, 100%);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 4px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   background: var(--bg);
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.mine .attachment .ext {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--sub);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 1px 5px;
+  flex-shrink: 0;
+}
+.mine .attachment .previewIcon {
+  color: var(--sub);
+  flex-shrink: 0;
 }
 .mine button.attachment:hover {
+  background: var(--side);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.mine button.attachment:hover .previewIcon {
+  color: var(--brand);
 }
 .mine .attachment.muted {
   color: var(--sub);
