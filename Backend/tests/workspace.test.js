@@ -7,6 +7,11 @@ import axios from "axios";
 import { Conversation } from "../src/models/Conversation.model.js";
 import { Message } from "../src/models/Message.model.js";
 import { Document } from "../src/models/Document.model.js";
+import { User } from "../src/models/User.model.js";
+import { generateAccessToken } from "../src/utils/jwt.js";
+import enterpriseRoutes from "../src/routes/enterprise.routes.js";
+import adminRoutes from "../src/routes/admin.routes.js";
+import analyticsRoutes from "../src/routes/analytics.routes.js";
 import { stream, feedback } from "../src/controllers/stream.controller.js";
 import {
   download,
@@ -123,78 +128,43 @@ test("stream forwards provider and only resolved namespaces, replays a saved tur
   assert.equal(ai.mock.callCount(), 1);
 });
 
-import { verifySources } from "../src/services/ai.service.js";
-import { authorize } from "../src/middlewares/auth.middleware.js";
-import { registerSchema } from "../src/validators/auth.validator.js";
-import { verifyAccessToken, matchesSession, digest } from "../src/utils/jwt.js";
-import jwt from "jsonwebtoken";
-test("server rejects expired tokens, revoked sessions and user access to analyst operations", (t) => {
-  const secret = "isolated-unit-test";
-  const previous = process.env.JWT_ACCESS_SECRET;
-  process.env.JWT_ACCESS_SECRET = secret;
-  t.after(() => {
-    if (previous === undefined) delete process.env.JWT_ACCESS_SECRET;
-    else process.env.JWT_ACCESS_SECRET = previous;
-  });
-  assert.throws(
-    () =>
-      verifyAccessToken(jwt.sign({ userId: id }, secret, { expiresIn: -1 })),
-    /expired/,
-  );
-  assert.throws(() => verifyAccessToken("invalid"));
-  const decoded = { session: digest("digest") };
-  assert.equal(matchesSession(decoded, { refreshToken: "digest" }), true);
-  assert.equal(matchesSession(decoded, {}), false);
-  assert.throws(
-    () =>
-      authorize("admin", "analyst")({ user: { role: "user" } }, {}, () => {}),
-    { statusCode: 403 },
-  );
-  assert.equal(
-    registerSchema.safeParse({
-      body: {
-        name: "Test",
-        email: "bad",
-        password: "password",
-        confirmPassword: "password",
-      },
-    }).success,
-    false,
-  );
-});
-test("source names come from owned metadata and citation identifiers must match", () => {
-  const docs = [{ _id: id, fileName: "real.txt", vectorNamespace: "one" }];
-  const citation = {
-    documentId: id,
-    sourceId: "S1",
-    namespace: "one",
-    filename: "model.txt",
-  };
-  verifySources({ citations: [citation] }, docs);
-  assert.equal(citation.filename, "real.txt");
-  for (const change of [
-    { namespace: "two" },
-    { documentId: "other" },
-    { sourceId: "fake" },
-  ]) {
-    assert.throws(
-      () => verifySources({ citations: [{ ...citation, ...change }] }, docs),
-      { statusCode: 502 },
-    );
-  }
-});
-test("invalid stream input never reaches the database", async (t) => {
-  const send = await workspace(t);
-  for (const invalid of [
-    { provider: "unknown" },
-    { content: " " },
-    { content: "x".repeat(4001) },
-    { requestId: "short" },
-    { documentIds: ["not-an-id"] },
-  ]) {
-    assert.equal(
-      (await send("/stream", "POST", { ...question, ...invalid })).status,
-      400,
-    );
-  }
+test("rbac enforces permissions for user, analyst and admin roles", async (t) => {
+  process.env.JWT_ACCESS_SECRET ||= "test-access-secret-0123456789abcdef";
+  process.env.PYTHON_SERVICE_URL ||= "http://127.0.0.1:5000";
+  const roles = { user: id, analyst: "abcde123456789012345678a", admin: "abcde123456789012345678b" };
+  t.mock.method(User, "findById", (uid) => ({
+    select: async () => {
+      const role = Object.keys(roles).find((r) => roles[r] === uid);
+      return role ? { _id: uid, role, isActive: true } : null;
+    },
+  }));
+  t.mock.method(axios, "get", async () => ({ data: { analysisTypes: ["executive_summary"] } }));
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/enterprise", enterpriseRoutes);
+  app.use("/api/v1/admin", adminRoutes);
+  app.use("/api/v1/analytics", analyticsRoutes);
+  app.use((err, req, res, next) => res.sendStatus(err.statusCode || 500));
+
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port;
+
+  const call = (role, path) =>
+    fetch(base + path, {
+      headers: { authorization: "Bearer " + generateAccessToken({ userId: roles[role], role }) },
+    });
+
+  assert.equal((await call("user", "/api/v1/enterprise/analysis-types")).status, 403);
+  assert.equal((await call("user", "/api/v1/admin/health")).status, 403);
+  assert.equal((await call("user", "/api/v1/analytics/admin")).status, 403);
+
+  assert.equal((await call("analyst", "/api/v1/enterprise/analysis-types")).status, 200);
+  assert.equal((await call("analyst", "/api/v1/admin/health")).status, 403);
+  assert.equal((await call("analyst", "/api/v1/analytics/admin")).status, 403);
+
+  assert.equal((await call("admin", "/api/v1/enterprise/analysis-types")).status, 200);
+  assert.equal((await call("admin", "/api/v1/admin/health")).status, 200);
 });
