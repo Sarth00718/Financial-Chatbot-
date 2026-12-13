@@ -71,10 +71,13 @@ function useList(fetch) {
   const [list, set] = useState([]),
     [error, fail] = useState(),
     [loading, wait] = useState(true)
-  const version = useRef(0)
+  const version = useRef(0),
+    controller = useRef()
   const refresh = useCallback(() => {
     const task = ++version.current
-    return fetch()
+    controller.current?.abort()
+    controller.current = new AbortController()
+    return fetch(controller.current.signal)
       .then((data) => {
         if (task === version.current) {
           set(data)
@@ -90,6 +93,10 @@ function useList(fetch) {
   }, [fetch])
   useEffect(() => {
     refresh()
+    return () => {
+      version.current++
+      controller.current?.abort()
+    }
   }, [refresh])
   return { list, error, loading, refresh, set }
 }
@@ -224,7 +231,7 @@ export default function AppShell() {
     upload: (options = {}) => setUpload(options),
     inspect,
     models,
-    provider: models.some((m) => m.id === provider) ? provider : 'auto',
+    provider,
     choose: (v) => {
       choose(v)
       localStorage.setItem('ai:' + user._id, v)

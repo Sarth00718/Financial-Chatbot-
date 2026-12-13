@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Authentication Controller
  * Handles user registration, login, logout, and password management
@@ -7,18 +8,16 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { User } from "../models/User.model.js";
-import logger from "../utils/logger.js";
+import logger from "../services/logger.service.js";
 import {
-  generateAccessToken,
-  generateRefreshToken,
-  setTokenCookie,
+  startSession,
+  setAccess,
+  digest,
   clearAuthCookies,
   verifyRefreshToken,
 } from "../utils/jwt.js";
 import axios from "axios";
-import {
-  sendWelcomeEmail,
-} from "../services/email.service.js";
+import { sendWelcomeEmail } from "../services/email.service.js";
 
 /**
  * Register new user
@@ -43,28 +42,10 @@ export const register = asyncHandler(async (req, res) => {
 
   // Send welcome email (fire-and-forget)
   sendWelcomeEmail(email, name).catch((err) =>
-    logger.error("Failed to send welcome email:", err)
+    logger.warn("Welcome email unavailable"),
   );
 
-  // Generate tokens
-  const accessToken = generateAccessToken({
-    userId: user._id,
-    role: user.role,
-  });
-  const refreshToken = generateRefreshToken({
-    userId: user._id,
-    role: user.role,
-  });
-
-  // Save refresh token to database
-  user.refreshToken = refreshToken;
-  await user.save();
-
-  // Set HTTP-only cookies
-  setTokenCookie(res, "accessToken", accessToken, 15 * 60 * 1000); // 15 minutes
-  setTokenCookie(res, "refreshToken", refreshToken, 7 * 24 * 60 * 60 * 1000); // 7 days
-
-  // Return user data (without password)
+  await startSession(res, user);
   const userData = {
     _id: user._id,
     name: user.name,
@@ -75,9 +56,9 @@ export const register = asyncHandler(async (req, res) => {
     createdAt: user.createdAt,
   };
 
-  return res.status(201).json(
-    new ApiResponse(201, userData, "Registration successful")
-  );
+  return res
+    .status(201)
+    .json(new ApiResponse(201, userData, "Registration successful"));
 });
 
 /**
@@ -96,7 +77,10 @@ export const login = asyncHandler(async (req, res) => {
 
   // Check if account is active
   if (!user.isActive) {
-    throw new ApiError(403, "Your account has been deactivated. Contact support.");
+    throw new ApiError(
+      403,
+      "Your account has been deactivated. Contact support.",
+    );
   }
 
   // Verify password
@@ -109,25 +93,7 @@ export const login = asyncHandler(async (req, res) => {
   // Update last login
   user.lastLogin = new Date();
 
-  // Generate tokens
-  const accessToken = generateAccessToken({
-    userId: user._id,
-    role: user.role,
-  });
-  const refreshToken = generateRefreshToken({
-    userId: user._id,
-    role: user.role,
-  });
-
-  // Save refresh token
-  user.refreshToken = refreshToken;
-  await user.save();
-
-  // Set HTTP-only cookies
-  setTokenCookie(res, "accessToken", accessToken, 15 * 60 * 1000); // 15 minutes
-  setTokenCookie(res, "refreshToken", refreshToken, 7 * 24 * 60 * 60 * 1000); // 7 days
-
-  // Return user data
+  await startSession(res, user);
   const userData = {
     _id: user._id,
     name: user.name,
@@ -138,9 +104,9 @@ export const login = asyncHandler(async (req, res) => {
     lastLogin: user.lastLogin,
   };
 
-  return res.status(200).json(
-    new ApiResponse(200, userData, "Login successful")
-  );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, userData, "Login successful"));
 });
 
 /**
@@ -158,9 +124,7 @@ export const logout = asyncHandler(async (req, res) => {
   // Clear cookies
   clearAuthCookies(res);
 
-  return res.status(200).json(
-    new ApiResponse(200, {}, "Logout successful")
-  );
+  return res.status(200).json(new ApiResponse(200, {}, "Logout successful"));
 });
 
 /**
@@ -168,16 +132,17 @@ export const logout = asyncHandler(async (req, res) => {
  * GET /api/v1/auth/me
  */
 export const getProfile = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id)
-    .select("-password -refreshToken");
+  const user = await User.findById(req.user._id).select(
+    "-password -refreshToken",
+  );
 
   if (!user) {
     throw new ApiError(404, "User not found");
   }
 
-  return res.status(200).json(
-    new ApiResponse(200, user, "Profile retrieved successfully")
-  );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, user, "Profile retrieved successfully"));
 });
 
 /**
@@ -189,6 +154,8 @@ export const updateProfile = asyncHandler(async (req, res) => {
 
   // Check if email is being changed and already exists
   if (email && email !== req.user.email) {
+    if (req.user.authProvider === "google")
+      throw new ApiError(400, "Managed email address");
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       throw new ApiError(409, "Email already in use");
@@ -204,12 +171,12 @@ export const updateProfile = asyncHandler(async (req, res) => {
         ...(email && { email, isEmailVerified: false }),
       },
     },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true },
   );
 
-  return res.status(200).json(
-    new ApiResponse(200, user, "Profile updated successfully")
-  );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, user, "Profile updated successfully"));
 });
 
 /**
@@ -230,20 +197,19 @@ export const changePassword = asyncHandler(async (req, res) => {
   const isPasswordValid = await user.comparePassword(currentPassword);
 
   if (!isPasswordValid) {
-    throw new ApiError(401, "Current password is incorrect");
+    throw new ApiError(400, "Current password is incorrect");
   }
 
   // Update password
-  user.resetHash=undefined;
-  user.resetExpires=undefined;
+  user.resetHash = undefined;
+  user.resetExpires = undefined;
   user.password = newPassword;
-  await user.save();
+  await startSession(res, user);
 
-  return res.status(200).json(
-    new ApiResponse(200, {}, "Password changed successfully")
-  );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, {}, "Password changed successfully"));
 });
-
 
 /**
  * Refresh access token
@@ -263,7 +229,7 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
     // Find user
     const user = await User.findById(decoded.userId).select("+refreshToken");
 
-    if (!user || user.refreshToken !== refreshToken) {
+    if (!user || user.refreshToken !== digest(refreshToken)) {
       throw new ApiError(401, "Invalid refresh token");
     }
 
@@ -271,18 +237,10 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
       throw new ApiError(403, "Account deactivated");
     }
 
-    // Generate new access token
-    const newAccessToken = generateAccessToken({
-      userId: user._id,
-      role: user.role,
-    });
-
-    // Set new access token cookie
-    setTokenCookie(res, "accessToken", newAccessToken, 15 * 60 * 1000);
-
-    return res.status(200).json(
-      new ApiResponse(200, {}, "Access token refreshed successfully")
-    );
+    setAccess(res, user);
+    return res
+      .status(200)
+      .json(new ApiResponse(200, {}, "Access token refreshed successfully"));
   } catch (error) {
     throw new ApiError(401, "Invalid or expired refresh token");
   }
@@ -294,15 +252,28 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
  */
 export const googleOAuthRedirect = asyncHandler(async (req, res) => {
   if (!process.env.GOOGLE_CLIENT_ID) {
-    throw new ApiError(500, "Google OAuth is not configured properly (Missing Client ID).");
+    throw new ApiError(
+      500,
+      "Google OAuth is not configured properly (Missing Client ID).",
+    );
   }
 
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-  const host = req.headers['x-forwarded-host'] || req.get('host');
-  const baseDomain = process.env.CLIENT_URL || process.env.FRONTEND_URL || `${protocol}://${host}`;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${baseDomain}/api/v1/auth/google/callback`;
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI ||
+    new URL(
+      "/api/v1/auth/google/callback",
+      process.env.FRONTEND_URL || process.env.CLIENT_URL,
+    ).toString();
 
+  const state = randomBytes(32).toString("hex");
+  res.cookie("oauthState", state, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 600000,
+  });
   const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authUrl.searchParams.set("state", state);
   authUrl.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID);
   authUrl.searchParams.set("redirect_uri", redirectUri);
   authUrl.searchParams.set("response_type", "code");
@@ -318,7 +289,15 @@ export const googleOAuthRedirect = asyncHandler(async (req, res) => {
  * GET /api/v1/auth/google/callback
  */
 export const googleOAuthCallback = asyncHandler(async (req, res) => {
-  const { code } = req.query;
+  const { code, state } = req.query;
+  res.clearCookie("oauthState");
+  if (
+    typeof state !== "string" ||
+    !state ||
+    state !== req.cookies.oauthState ||
+    typeof code !== "string"
+  )
+    throw new ApiError(400, "Invalid sign-in state");
 
   if (!code) {
     throw new ApiError(400, "Google OAuth callback did not receive a code.");
@@ -328,10 +307,12 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
     throw new ApiError(500, "Google OAuth is not configured properly.");
   }
 
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-  const host = req.headers['x-forwarded-host'] || req.get('host');
-  const baseDomain = process.env.CLIENT_URL || process.env.FRONTEND_URL || `${protocol}://${host}`;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${baseDomain}/api/v1/auth/google/callback`;
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI ||
+    new URL(
+      "/api/v1/auth/google/callback",
+      process.env.FRONTEND_URL || process.env.CLIENT_URL,
+    ).toString();
 
   const tokenResponse = await axios.post(
     "https://oauth2.googleapis.com/token",
@@ -343,10 +324,12 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
       grant_type: "authorization_code",
     }).toString(),
     {
+      timeout: 10000,
+      maxRedirects: 0,
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
-    }
+    },
   );
 
   const { id_token: idToken, access_token: accessToken } = tokenResponse.data;
@@ -358,29 +341,39 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
   const userInfoResponse = await axios.get(
     "https://openidconnect.googleapis.com/v1/userinfo",
     {
+      timeout: 10000,
+      maxRedirects: 0,
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
-    }
+    },
   );
 
   const { sub: googleId, email, name } = userInfoResponse.data;
 
-  if (!email) {
+  if (!email || !googleId || userInfoResponse.data.email_verified !== true) {
     throw new ApiError(400, "Google account did not provide an email address.");
   }
 
-  let user = await User.findOne({ email }).select("+refreshToken");
+  let user = await User.findOne({ email }).select("+googleId");
 
   if (user) {
     if (!user.isActive) {
-      throw new ApiError(403, "Your account has been deactivated. Contact support.");
+      throw new ApiError(
+        403,
+        "Your account has been deactivated. Contact support.",
+      );
     }
 
+    if (user.googleId && user.googleId !== googleId)
+      throw new ApiError(403, "Account mismatch");
+    if (!user.googleId)
+      throw new ApiError(409, "Use your existing password to sign in.");
+    user.isEmailVerified = true;
     user.googleId = googleId;
     user.authProvider = "google";
   } else {
-    const randomPassword = Math.random().toString(36).slice(-16);
+    const randomPassword = randomBytes(32).toString("hex");
     user = await User.create({
       name: name || email.split("@")[0],
       email,
@@ -392,22 +385,8 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
     });
   }
 
-  const accessTokenCookie = generateAccessToken({
-    userId: user._id,
-    role: user.role,
-  });
-  const refreshTokenCookie = generateRefreshToken({
-    userId: user._id,
-    role: user.role,
-  });
-
-  user.refreshToken = refreshTokenCookie;
-  await user.save();
-
-  setTokenCookie(res, "accessToken", accessTokenCookie, 15 * 60 * 1000);
-  setTokenCookie(res, "refreshToken", refreshTokenCookie, 7 * 24 * 60 * 60 * 1000);
-
-  const redirectUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || '/';
+  await startSession(res, user);
+  const redirectUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || "/";
 
   res.redirect(redirectUrl);
 });

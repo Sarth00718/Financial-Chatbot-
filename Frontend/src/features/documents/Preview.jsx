@@ -33,7 +33,7 @@ function Original({ doc, page, zoom }) {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [doc._id, version])
+  }, [doc._id, doc.fileType, supported, text, version])
   if (!supported) return <p>Download this file to view the original in its desktop application.</p>
   if (error)
     return (

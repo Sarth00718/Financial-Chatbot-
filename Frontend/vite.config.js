@@ -18,12 +18,10 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: backendUrl,
           changeOrigin: true,
-          secure: false,
         },
         '/socket.io': {
           target: backendUrl,
           changeOrigin: true,
-          secure: false,
           ws: true,
         },
       },

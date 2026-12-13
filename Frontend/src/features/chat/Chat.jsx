@@ -17,7 +17,7 @@ const modes = {
   Analytical_Insights: 'Analytical insights',
   General_Conversation: 'General conversation',
 }
-function ChatHeader({ mode, change, files, pick, messages }) {
+function ChatHeader({ mode, change, files, pick, messages, busy }) {
   const { current, conversationItems, openChat } = useWorkspace()
   return (
     <Header>
@@ -27,6 +27,7 @@ function ChatHeader({ mode, change, files, pick, messages }) {
       <Dropdown
         icon={SlidersHorizontal}
         label="Chat mode"
+        disabled={busy}
         className="mode"
         items={Object.entries(modes).map(([key, name]) => [
           name,
@@ -40,6 +41,7 @@ function ChatHeader({ mode, change, files, pick, messages }) {
       <button
         className="control context"
         aria-label="Select documents"
+        disabled={busy}
         title="Select documents"
         onClick={pick}
       >
@@ -99,6 +101,7 @@ export default function Chat() {
     setGeneration(null)
     setProblem(null)
     setInput('')
+    pick(false)
     setMessages([])
     fail(null)
     setLoading(!!id)
@@ -125,7 +128,7 @@ export default function Chat() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [key, reload])
+  }, [key, reload, id, params])
   useEffect(() => {
     const el = scroll.current
     if (!el?.firstChild) return
@@ -145,7 +148,10 @@ export default function Chat() {
   }
   async function setFeature(v) {
     if (active.current) return toast.error('Wait for this response to finish.')
-    if (!current || (await change(current, { featureUsed: v }))) setMode(v)
+    if (!current || (await change(current, { featureUsed: v }))) {
+      setMode(v)
+      setProblem(null)
+    }
   }
   function attach(dropped) {
     upload({
@@ -163,23 +169,28 @@ export default function Chat() {
     })
   }
   const blocked =
-    library.loading && selected.length
-      ? 'Loading sources'
-      : files.some((d) => d.status !== 'processed')
-        ? 'Wait for processing or remove unavailable files.'
-        : selected.some((x) => !files.some((f) => f._id === x))
-          ? 'A source is missing. Update your document selection.'
-          : mode !== 'Smart_Chat' && mode !== 'General_Conversation' && !files.length
-            ? 'Select a ready document first.'
-            : ''
+    mode === 'General_Conversation'
+      ? ''
+      : selected.length > 10
+        ? 'Select at most ten documents.'
+        : library.loading && selected.length
+          ? 'Loading sources'
+          : files.some((d) => d.status !== 'processed')
+            ? 'Wait for processing or remove unavailable files.'
+            : selected.some((x) => !files.some((f) => f._id === x))
+              ? 'A source is missing. Update your document selection.'
+              : mode !== 'Smart_Chat' && mode !== 'General_Conversation' && !files.length
+                ? 'Select a ready document first.'
+                : ''
   async function send(text = input, previous) {
     if (active.current || !text.trim() || blocked) return
+    if (text.trim().length > 4000) return toast.error('Limit your question to 4,000 characters.')
     const controller = new AbortController()
     active.current = controller
     const data = previous || {
       content: text.trim(),
       provider,
-      documentIds: selected,
+      documentIds: mode === 'General_Conversation' ? [] : selected,
       requestId: crypto.randomUUID(),
     }
     setInput('')
@@ -231,7 +242,7 @@ export default function Chat() {
     } finally {
       if (active.current === controller) {
         active.current = null
-        setGeneration((old) => (old?.text ? old : null))
+        setGeneration(null)
       }
     }
   }
@@ -262,6 +273,7 @@ export default function Chat() {
         files={files}
         pick={() => pick(true)}
         messages={messages}
+        busy={!!generation || loading}
       />
       {loading ? (
         <Loading />
@@ -319,7 +331,18 @@ export default function Chat() {
               {problem && (
                 <Problem
                   error={problem.error}
-                  retry={blocked ? null : () => send(problem.data.content, problem.data)}
+                  retry={
+                    blocked
+                      ? null
+                      : () =>
+                          send(
+                            problem.data.content,
+                            problem.data.provider === provider &&
+                              String(problem.data.documentIds) === String(selected)
+                              ? problem.data
+                              : undefined,
+                          )
+                  }
                 />
               )}
             </div>

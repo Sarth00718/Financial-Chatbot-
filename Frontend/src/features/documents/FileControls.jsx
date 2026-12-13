@@ -86,11 +86,18 @@ export function useFileActions(doc) {
   const { library, confirm, openChat, inspect } = useWorkspace()
   async function run(task) {
     await task
-    library.refresh()
+    await library.refresh()
   }
   return {
     preview: () => inspect({ doc }),
     chat: () => openChat(null, [doc._id]),
+    reindex: () =>
+      confirm({
+        title: 'Rebuild document index?',
+        text: 'Reprocess the original with the configured extraction and embedding services.',
+        submit: 'Rebuild',
+        run: () => run(docs.retry(doc._id, true)),
+      }),
     retry:
       doc?.status === 'failed' && category(doc.fileName)
         ? () => run(docs.retry(doc._id)).catch((e) => toast.error(errorText(e)))
@@ -129,6 +136,7 @@ export function FilePicker({ selected, apply, close, add }) {
                 <input
                   type="checkbox"
                   checked={ids.includes(d._id)}
+                  disabled={!ids.includes(d._id) && ids.length >= 10}
                   onChange={(e) =>
                     select(e.target.checked ? [...ids, d._id] : ids.filter((id) => id !== d._id))
                   }
@@ -158,6 +166,7 @@ export function FilePicker({ selected, apply, close, add }) {
           )}
           <button
             className="btn primary"
+            disabled={ids.length > 10}
             onClick={() => {
               apply(ids)
               close()
@@ -189,10 +198,10 @@ export function Citations({ citations = [] }) {
               key={i}
               className="btn"
               title={c.snippet}
-              onClick={() => inspect({ doc, citation: c, index: i + 1 })}
+              onClick={() => inspect({ doc, citation: c, index: c.sourceId || i + 1 })}
             >
               <span className="cut">
-                {i + 1}. {doc?.fileName || c.filename || 'Source excerpt'}
+                {c.sourceId || i + 1}. {doc?.fileName || c.filename || 'Source excerpt'}
               </span>
               {c.page &&
                 c.page !== 'N/A' &&

@@ -1,6 +1,6 @@
-SYNTHETIC FINANCIAL REPORT — Example Company (fictional)
-All amounts in INR crore.
-FY 2025 revenue: 100; net profit: 15.
-FY 2026 revenue: 125; net profit: 22.
-Expected revenue growth: 25%.
-No debt figures are provided.
+Synthetic statement for demonstration only
+Revenue: ₹100 crore
+Previous-year revenue: ₹80 crore
+Net profit: ₹15 crore
+Current assets: ₹40 crore
+Current liabilities: ₹20 crore

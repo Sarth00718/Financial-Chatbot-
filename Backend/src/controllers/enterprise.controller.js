@@ -7,7 +7,7 @@ import { Message } from "../models/Message.model.js";
 import axios from "axios";
 import mongoose from "mongoose";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import logger from "../utils/logger.js";
+import logger from "../services/logger.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { Conversation } from "../models/Conversation.model.js";
@@ -37,55 +37,32 @@ const VALID_ANALYSIS_TYPES = [
 /**
  * Resolve vector namespaces from conversation or explicit document IDs
  */
+import {
+  aiOptions,
+  sourcesFor,
+  verifySources,
+} from "../services/ai.service.js";
 async function resolveNamespaces(userId, { conversationId, documentIds }) {
-  if (documentIds?.length) {
-    const docs = await Document.find({ _id: { $in: documentIds } }).populate({
-      path: "conversation",
-      select: "user",
-    });
-
-    const owned = docs.filter(
-      (d) =>
-        d.conversation?.user?.toString() === userId.toString() &&
-        d.status === "processed",
-    );
-
-    if (!owned.length || owned.length !== documentIds.length) {
-      throw new ApiError(404, "No processed documents found");
-    }
-
-    return owned.map((d) => d.vectorNamespace);
+  if (!documentIds?.length && mongoose.isObjectIdOrHexString(conversationId)) {
+    const c = await Conversation.findOne({ _id: conversationId, user: userId });
+    if (!c) throw new ApiError(404, "Conversation unavailable");
+    documentIds = c.selectionSaved ? c.sourceIds : c.documents;
   }
-
-  if (!conversationId || !mongoose.isValidObjectId(conversationId)) {
-    throw new ApiError(400, "conversationId or documentIds required");
-  }
-
-  const conversation = await Conversation.findOne({
-    _id: conversationId,
-    user: userId,
-  }).populate("documents");
-
-  if (!conversation) {
-    throw new ApiError(404, "Conversation not found");
-  }
-
-  const namespaces = conversation.documents
-    .filter((doc) => doc.status === "processed")
-    .map((doc) => doc.vectorNamespace);
-
-  if (!namespaces.length) {
-    throw new ApiError(400, "No processed documents in this conversation");
-  }
-
-  return namespaces;
+  const docs = await sourcesFor(userId, documentIds);
+  if (!docs.length) throw new ApiError(400, "Choose ready documents");
+  return docs.map((d) => d.vectorNamespace);
 }
-
-/**
- * POST /api/v1/enterprise/analyze
- */
 export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
-  const { analysisType, conversationId, documentIds, question } = req.body;
+  const { analysisType, conversationId, documentIds, question = "" } = req.body;
+  if (typeof question !== "string" || question.length > 4000)
+    throw new ApiError(400, "Invalid question");
+  if (
+    ["company_comparison", "multi_document_comparison"].includes(
+      analysisType,
+    ) &&
+    documentIds?.length < 2
+  )
+    throw new ApiError(400, "Choose two documents");
 
   if (!analysisType || !VALID_ANALYSIS_TYPES.includes(analysisType)) {
     throw new ApiError(
@@ -107,14 +84,19 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
         vectorNamespaces,
         question: question || "",
         chatHistory: [],
+        provider: req.body.provider ?? "auto",
       },
-      { timeout: 60000 },
+      aiOptions(),
     );
 
     const result = response.data;
     const sources = await Document.find({
       vectorNamespace: { $in: vectorNamespaces },
-    }).select("fileName");
+      status: "processed",
+    }).select("fileName vectorNamespace");
+    if (sources.length !== vectorNamespaces.length)
+      throw new ApiError(409, "Documents changed");
+    verifySources(result, sources);
     const sourceIds = sources.map((d) => d._id);
     await Document.updateMany(
       { _id: { $in: sourceIds } },
@@ -165,7 +147,8 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
         new ApiResponse(200, response.data, "Enterprise analysis completed"),
       );
   } catch (error) {
-    logger.error("Enterprise analysis error:", error.message);
+    if (error instanceof ApiError) throw error;
+    logger.error("Enterprise analysis unavailable");
     throw new ApiError(502, "Enterprise AI service unavailable");
   }
 });
@@ -174,32 +157,23 @@ export const runEnterpriseAnalysis = asyncHandler(async (req, res) => {
  * GET /api/v1/enterprise/analysis-types
  */
 export const getAnalysisTypes = asyncHandler(async (req, res) => {
-  try {
-    const response = await axios.get(
-      `${getPythonUrl()}/enterprise/analysis-types`,
-      {
-        timeout: 10000,
-      },
-    );
-    return res
-      .status(200)
-      .json(new ApiResponse(200, response.data, "Analysis types retrieved"));
-  } catch {
-    return res.status(200).json(
-      new ApiResponse(
-        200,
-        {
-          analysisTypes: VALID_ANALYSIS_TYPES,
-          descriptions: {},
-        },
-        "Analysis types retrieved (fallback)",
-      ),
-    );
-  }
+  const response = await axios.get(
+    getPythonUrl() + "/enterprise/analysis-types",
+    aiOptions({ timeout: 10000 }),
+  );
+  res.json(new ApiResponse(200, response.data));
 });
-
 export const getEnterpriseCharts = asyncHandler(async (req, res) => {
-  const { analysisType, conversationId, documentIds, question } = req.body;
+  const { analysisType, conversationId, documentIds, question = "" } = req.body;
+  if (typeof question !== "string" || question.length > 4000)
+    throw new ApiError(400, "Invalid question");
+  if (
+    ["company_comparison", "multi_document_comparison"].includes(
+      analysisType,
+    ) &&
+    documentIds?.length < 2
+  )
+    throw new ApiError(400, "Choose two documents");
 
   if (!analysisType || !VALID_ANALYSIS_TYPES.includes(analysisType)) {
     throw new ApiError(
@@ -221,15 +195,16 @@ export const getEnterpriseCharts = asyncHandler(async (req, res) => {
         vectorNamespaces,
         question: question || "",
         chatHistory: [],
+        provider: req.body.provider ?? "auto",
       },
-      { timeout: 60000 },
+      aiOptions(),
     );
 
     return res
       .status(200)
       .json(new ApiResponse(200, response.data, "Enterprise charts retrieved"));
   } catch (error) {
-    logger.error("Enterprise chart extraction error:", error.message);
+    logger.error("Chart extraction unavailable");
     throw new ApiError(502, "Enterprise AI service unavailable");
   }
 });
@@ -247,14 +222,14 @@ export const getAuditSummary = asyncHandler(async (req, res) => {
   try {
     const response = await axios.post(
       `${getPythonUrl()}/audit-summary`,
-      { vectorNamespaces },
-      { timeout: 60000 },
+      { vectorNamespaces, provider: req.body.provider ?? "auto" },
+      aiOptions(),
     );
     return res
       .status(200)
       .json(new ApiResponse(200, response.data, "Audit summary retrieved"));
   } catch (error) {
-    logger.error("Audit summary error:", error.message);
+    logger.error("Audit summary unavailable");
     throw new ApiError(502, "Audit summary service unavailable");
   }
 });
@@ -264,9 +239,9 @@ export const getAuditSummary = asyncHandler(async (req, res) => {
  * Advanced search across conversations
  */
 export const advancedSearch = asyncHandler(async (req, res) => {
-  const { q, type = "all" } = req.query;
+  const { q } = req.query;
 
-  if (!q?.trim()) {
+  if (typeof q !== "string" || q.length > 128 || !q.trim()) {
     throw new ApiError(400, "Search query is required");
   }
 

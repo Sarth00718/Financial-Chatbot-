@@ -1,8 +1,12 @@
 """Per-request event delivery. Only release the JSON answer string, never model metadata."""
+
 import asyncio
-from contextvars import ContextVar
 import json
 import re
+from contextvars import ContextVar
+
+from app.core.logger import logger
+from app.services.vector_store import IndexUnavailable
 
 sink = ContextVar("event_sink", default=None)
 
@@ -17,7 +21,7 @@ def answer_prefix(raw):
     match = re.search(r'"answer"\s*:\s*"', raw)
     if not match:
         return ""
-    field = raw[match.end():]
+    field = raw[match.end() :]
     try:
         return json.JSONDecoder().raw_decode('"' + field)[0]
     except ValueError:
@@ -50,12 +54,17 @@ async def events(service, request):
         token = sink.set(queue)
         try:
             result = await service.get_answer(
-                request.question, request.chatHistory, request.vectorNamespaces,
+                request.question,
+                request.chatHistory,
+                request.vectorNamespaces,
                 request.featureUsed,
             )
             emit(final=result)
-        except Exception:
-            emit(error=True)
+        except IndexUnavailable:
+            emit(error=True, code="REINDEX_REQUIRED")
+        except Exception as exc:  # noqa: BLE001 - Terminate the stream with a safe error event after headers have been sent.
+            logger.warning("Generation failed (%s)", type(exc).__name__)
+            emit(error=True, code="GENERATION_FAILED")
         finally:
             sink.reset(token)
             queue.put_nowait(None)

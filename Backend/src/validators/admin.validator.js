@@ -28,9 +28,15 @@ export const toggleUserStatusSchema = z.object({
  */
 export const getUsersQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
-    search: z.string().optional(),
+    page: z
+      .string()
+      .regex(/^[1-9]\d{0,5}$/)
+      .optional(),
+    limit: z
+      .string()
+      .regex(/^(?:[1-9]\d?|100)$/)
+      .optional(),
+    search: z.string().max(128).optional(),
     role: z.enum(["user", "admin", "analyst"]).optional(),
     isActive: z.enum(["true", "false"]).optional(),
   }),

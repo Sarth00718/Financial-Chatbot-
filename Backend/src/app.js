@@ -1,9 +1,9 @@
+import "dotenv/config";
 /**
  * Express Application Setup
  * Configures middleware and routes
  */
 
-import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -21,10 +21,7 @@ import messageRoutes from "./routes/message.routes.js";
 import analyticsRoutes from "./routes/analytics.routes.js";
 import enterpriseRoutes from "./routes/enterprise.routes.js";
 
-dotenv.config();
-
 // Get directory path (needed for ES modules)
-
 
 // Create Express app
 const app = express();
@@ -33,81 +30,48 @@ const app = express();
  * Security Middleware
  * Helmet helps secure Express apps by setting various HTTP headers
  */
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" },
-}));
-
-/**
- * Trust proxy when running behind a proxy or load balancer
- */
-app.set("trust proxy", 1);
-
-/**
- * Cookie Parser Middleware
- * Parse cookies from requests
- */
+import mongoose from "mongoose";
+import { ApiError } from "./utils/ApiError.js";
+app.disable("x-powered-by");
+app.use(helmet());
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS || 0));
 app.use(cookieParser());
-
-/**
- * CORS Configuration
- * Allows frontend to communicate with backend
- */
-const allowedOrigins = (process.env.CORS_ORIGIN || "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-const defaultDevOrigins = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
+export const allowedOrigins = [
+  ...(process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter((o) => o && o !== "*"),
+  ...(process.env.NODE_ENV === "production"
+    ? []
+    : ["http://localhost:5173", "http://127.0.0.1:5173"]),
 ];
-
-const allowedCorsOrigins = Array.from(
-  new Set([
-    ...allowedOrigins,
-    ...(process.env.NODE_ENV !== "production" ? defaultDevOrigins : []),
-  ])
-);
-
 app.use(
   cors({
-    origin: function (origin, callback) {
-      // Allow requests with no origin (Postman, mobile clients, same-origin Vite proxy)
-      if (!origin) return callback(null, true);
-
-      // If no origins configured at all, allow in development, block in production
-      if (allowedCorsOrigins.length === 0) {
-        if (process.env.NODE_ENV !== "production") return callback(null, true);
-        return callback(new Error("CORS not configured — request blocked"));
-      }
-
-      const normalizedOrigin = origin.trim();
-      const isAllowed = allowedCorsOrigins.includes("*") || allowedCorsOrigins.some(
-        (allowedOrigin) => allowedOrigin.toLowerCase() === normalizedOrigin.toLowerCase()
-      );
-
-      if (isAllowed) {
-        callback(null, true);
-      } else {
-        callback(new Error(`CORS not allowed for origin: ${normalizedOrigin}`));
-      }
-    },
     credentials: true,
-    exposedHeaders: ["Set-Cookie"],
-  })
+    origin(origin, cb) {
+      if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+      cb(new ApiError(403, "Origin not allowed"));
+    },
+  }),
 );
-
-/**
- * Global API rate limiter
- */
+app.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (
+    req.get("sec-fetch-site") === "cross-site" &&
+    !req.get("origin") &&
+    !["GET", "HEAD"].includes(req.method)
+  )
+    throw new ApiError(403, "Origin required");
+  next();
+});
 app.use(apiLimiter);
 
 /**
  * Body Parser Middleware
  * Parse JSON and URL-encoded request bodies
  */
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+app.use(express.json({ limit: "128kb" }));
+app.use(express.urlencoded({ extended: false, limit: "128kb" }));
 
 /**
  * Request Logger Middleware
@@ -139,8 +103,9 @@ app.use("/api/v1/enterprise", enterpriseRoutes);
  * Used to verify server is running
  */
 app.get("/api/v1/health", (req, res) => {
-  res.status(200).json({
-    status: "OK",
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "OK" : "unavailable",
     message: "FinChatBot API is running",
     timestamp: new Date().toISOString(),
   });

@@ -22,6 +22,7 @@ const documentSchema = new mongoose.Schema(
     },
     // Local file path (replaces S3 URL)
     fileSize: Number,
+    contentHash: String,
     stage: String,
     pageCount: Number,
     lastAnalyzed: Date,
@@ -53,7 +54,15 @@ const documentSchema = new mongoose.Schema(
       unique: true,
     },
   },
-  { timestamps: true } // Automatically add createdAt and updatedAt
+  { timestamps: true }, // Automatically add createdAt and updatedAt
 );
 
+documentSchema.index({ conversation: 1, status: 1 });
+documentSchema.index(
+  { conversation: 1, contentHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { contentHash: { $type: "string" } },
+  },
+);
 export const Document = mongoose.model("Document", documentSchema);

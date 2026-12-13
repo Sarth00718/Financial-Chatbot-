@@ -1,77 +1,41 @@
-"""
-Application Configuration
-Loads environment variables and provides settings throughout the app
-"""
+from pathlib import Path
+from typing import Literal
 
-from pydantic_settings import BaseSettings
-import os
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """
-    Application settings loaded from environment variables
-    """
-
-    # Gemini API Configuration (Primary provider)
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", case_sensitive=True, hide_input_in_errors=True
+    )
+    GROQ_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-1.5-flash"
-    GEMINI_VISION_MODEL: str = "gemini-1.5-flash"
-
-    # Groq API Key (Fallback provider)
-    GROQ_API_KEY: str
-
-    # Optional: Your site URL and app name (not needed for Groq)
-    OPENROUTER_SITE_URL: str = ""
-    OPENROUTER_APP_NAME: str = "FinChatBot"
-
-    # Node.js Backend URL (for webhook callbacks)
+    GEMINI_MODEL: str = "gemini-3.5-flash"
+    LLM_MODEL: str = "openai/gpt-oss-20b"
+    DEFAULT_PROVIDER: Literal["groq", "gemini"] = "groq"
+    LLM_TEMPERATURE: float = Field(0, ge=0, le=1)
+    LLM_MAX_TOKENS: int = Field(2000, ge=1, le=8192)
+    LLM_TIMEOUT: int = Field(60, ge=1, le=300)
     WEBHOOK_SECRET: str = ""
-    NODE_WEBHOOK_URL: str = ""
-    # Server Configuration
+    NODE_WEBHOOK_URL: str = "http://127.0.0.1:8000"
     PORT: int = 5000
-
-    # Vector Store Configuration
-    VECTOR_STORE_PATH: str = "./vector_store"  # Local directory for FAISS indices
-
-    # Embedding Model Configuration
+    VECTOR_STORE_PATH: Path = Path("./vector_store")
+    UPLOADS_DIR: Path = Path(__file__).resolve().parents[3] / "Backend" / "uploads"
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
-
-    # LLM Configuration (Groq)
-    LLM_MODEL: str = "openai/gpt-oss-20b"  # Available model on your Groq key
-    LLM_TEMPERATURE: float = 0.0
-    LLM_MAX_TOKENS: int = 2000  # Limit to save credits
-    LLM_TIMEOUT: int = 60  # Timeout in seconds for LLM API calls
-
-    # Vision Model Configuration (Groq — for chart/image/scan analysis)
-    # Valid Groq vision models include:
-    #   llama-3.2-11b-vision-preview
-    #   llama-3.2-90b-vision-preview
-    VISION_MODEL: str = "llama-3.2-11b-vision-preview"
-
-    # OCR Configuration
-    # Choose OCR provider: "ocr_space" or "google_vision"
-    OCR_PROVIDER: str = "ocr_space"  # Default to free OCR.Space
-
-    # OCR.Space Configuration
+    OCR_PROVIDER: str = "disabled"
     OCR_SPACE_API_KEY: str = ""
-
-    # Google Cloud Vision Configuration (requires API key)
     GOOGLE_VISION_API_KEY: str = ""
+    CHUNK_SIZE: int = Field(900, ge=128, le=4000)
+    CHUNK_OVERLAP: int = Field(120, ge=0)
+    TOP_K_RESULTS: int = Field(5, ge=1, le=30)
+    MIN_SIMILARITY: float = Field(0.15, ge=-1, le=1)
 
-    # Document Processing Configuration
-    CHUNK_SIZE: int = 1000
-    CHUNK_OVERLAP: int = 150
-
-    # Retrieval Configuration
-    TOP_K_RESULTS: int = 5  # Number of relevant chunks to retrieve
-
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    @model_validator(mode="after")
+    def check_overlap(self):
+        if self.CHUNK_OVERLAP >= self.CHUNK_SIZE:
+            raise ValueError("Chunk overlap must be smaller than chunk size")
+        return self
 
 
-# Create global settings instance
 settings = Settings()
-
-# Ensure vector store directory exists
-os.makedirs(settings.VECTOR_STORE_PATH, exist_ok=True)

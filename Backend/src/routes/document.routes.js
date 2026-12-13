@@ -22,17 +22,7 @@ const router = Router();
 const webhookAuth = (req, res, next) => {
   const secret = process.env.WEBHOOK_SECRET;
   // If no secret is configured, only allow requests from localhost (dev mode)
-  if (!secret) {
-    const remoteIp = req.ip || req.socket?.remoteAddress || "";
-    const isLocal =
-      remoteIp === "127.0.0.1" ||
-      remoteIp === "::1" ||
-      remoteIp === "::ffff:127.0.0.1";
-    if (isLocal) return next();
-    return res
-      .status(401)
-      .json({ success: false, message: "Webhook authentication required" });
-  }
+  if (!secret) return res.sendStatus(503);
   const provided = req.headers["x-webhook-secret"];
   if (!provided || provided !== secret) {
     return res

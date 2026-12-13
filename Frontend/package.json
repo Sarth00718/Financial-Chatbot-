@@ -7,9 +7,10 @@
     "dev": "node vite-run.js dev",
     "build": "node vite-run.js build",
     "preview": "node vite-run.js preview",
-    "lint": "npx --yes eslint@9 src",
-    "format": "npx --yes prettier@3 --write src vite.config.js vite-run.js eslint.config.js index.html",
-    "format:check": "npx --yes prettier@3 --check src vite.config.js vite-run.js eslint.config.js index.html"
+    "lint": "eslint src",
+    "format": "prettier --write src vite.config.js vite-run.js eslint.config.js index.html",
+    "format:check": "prettier --check src vite.config.js vite-run.js eslint.config.js index.html",
+    "test:browser": "node tests/workspace.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -19,14 +20,14 @@
     "axios": "^1.7.7",
     "docx": "^9.7.1",
     "file-saver": "^2.0.5",
-    "jspdf": "^2.5.1",
+    "jspdf": "^4.2.1",
     "katex": "^0.19.0",
     "lucide-react": "^1.22.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hot-toast": "^2.6.0",
     "react-markdown": "^9.0.1",
-    "react-router-dom": "^6.26.0",
+    "react-router-dom": "^7.18.7",
     "recharts": "^2.15.4",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "4.0.0",
@@ -35,6 +36,12 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.2"
+    "eslint": "^9.39.5",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.2",
+    "vite": "^6.4.6"
+  },
+  "overrides": {
+    "katex": "$katex"
   }
 }

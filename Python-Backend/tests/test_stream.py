@@ -1,7 +1,7 @@
 import asyncio
 import json
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 
 from app.services.rag.stream import answer_prefix, events, generate
 
@@ -26,7 +26,12 @@ class StreamTest(unittest.IsolatedAsyncioTestCase):
                 return json.loads(await generate(Chain(), {"question": question}))
 
         async def collect(text):
-            request = SimpleNamespace(question=text, chatHistory=[], vectorNamespaces=[], featureUsed="Smart_Chat")
+            request = SimpleNamespace(
+                question=text,
+                chatHistory=[],
+                vectorNamespaces=[],
+                featureUsed="Smart_Chat",
+            )
             results = [json.loads(item) async for item in events(Service(), request)]
             self.assertEqual("".join(item.get("delta", "") for item in results), text)
             self.assertEqual(results[-1]["final"]["answer"], text)
@@ -39,13 +44,16 @@ class StreamTest(unittest.IsolatedAsyncioTestCase):
         class Service:
             async def get_answer(self, *_):
                 from app.services.rag.stream import emit
+
                 try:
                     emit(status="Working")
                     await asyncio.sleep(30)
                 finally:
                     cancelled.set()
 
-        request = SimpleNamespace(question="q", chatHistory=[], vectorNamespaces=[], featureUsed="Smart_Chat")
+        request = SimpleNamespace(
+            question="q", chatHistory=[], vectorNamespaces=[], featureUsed="Smart_Chat"
+        )
         iterator = events(Service(), request)
         await anext(iterator)
         await iterator.aclose()

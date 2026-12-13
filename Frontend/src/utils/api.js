@@ -14,7 +14,10 @@ api.interceptors.response.use(
       error.response?.status !== 401 ||
       !config ||
       config.retried ||
-      (config.url.startsWith('/auth/') && config.url !== '/auth/me')
+      (config.url.startsWith('/auth/') &&
+        !['/auth/me', '/auth/profile', '/auth/logout', '/auth/change-password'].includes(
+          config.url,
+        ))
     )
       throw error
     config.retried = true
@@ -33,8 +36,10 @@ api.interceptors.response.use(
   },
 )
 export function errorText(err) {
+  if (err?.response?.data?.errors?.[0]?.message) return err.response.data.errors[0].message
   if (axios.isCancel(err)) return 'Request cancelled.'
   if (err?.code === 'ECONNABORTED') return 'Request timed out. Try again.'
+  if (err?.message === 'reindex') return 'Open the document library and rebuild the selected index.'
   if (err?.message === 'stream') return 'Response interrupted. Retry to reconnect.'
   return (
     {
@@ -65,7 +70,7 @@ export const auth = {
   options: () => api.get('/auth/options'),
 }
 export const chats = {
-  list: () => api.get('/conversations'),
+  list: (signal) => api.get('/conversations', { signal }),
   get: (id, signal) => api.get('/conversations/' + id, { signal }),
   create: (data) => api.post('/conversations', data),
   update: (id, data) => api.patch('/conversations/' + id, data),
@@ -74,15 +79,25 @@ export const chats = {
   models: () => api.get('/conversations/models'),
   rate: (id, feedback) => api.patch('/messages/' + id + '/feedback', { feedback }),
   async stream(id, data, signal, onEvent) {
+    let reindex = false
+    let invalid = false
     let offset = 0,
       done
     const consume = (text) => {
       if (typeof text !== 'string') return
       let end
       while ((end = text.indexOf('\n', offset)) !== -1) {
-        const event = JSON.parse(text.slice(offset, end))
+        let event
+        try {
+          event = JSON.parse(text.slice(offset, end))
+        } catch {
+          invalid = true
+          return
+        }
         offset = end + 1
-        if (event.result) done = event.result
+        if (event.code === 'REINDEX_REQUIRED') reindex = true
+        if (event.error) invalid = true
+        else if (event.result) done = event.result
         else onEvent(event)
       }
     }
@@ -100,12 +115,13 @@ export const chats = {
       },
     })
     consume(response)
-    if (!done) throw Error('stream')
+    if (reindex) throw Error('reindex')
+    if (invalid || !done) throw Error('stream')
     return done
   },
 }
 export const docs = {
-  list: () => api.get('/documents'),
+  list: (signal) => api.get('/documents', { signal }),
   upload: (conversationId, files, progress, signal) => {
     const data = new FormData()
     data.set('conversationId', conversationId)
@@ -117,7 +133,7 @@ export const docs = {
     })
   },
   rename: (id, fileName) => api.patch('/documents/' + id, { fileName }),
-  retry: (id) => api.post('/documents/' + id + '/retry'),
+  retry: (id, reindex = false) => api.post('/documents/' + id + '/retry', { reindex }),
   file: (id, signal) =>
     api.get('/documents/' + id + '/file', {
       signal,
@@ -130,8 +146,8 @@ export const docs = {
 export const analysis = {
   usage: () => api.get('/analytics/user'),
   run: (data, signal) => api.post('/enterprise/analyze', data, { signal, timeout: 120000 }),
-  audit: (documentIds, signal) =>
-    api.post('/enterprise/audit-summary', { documentIds }, { signal, timeout: 120000 }),
+  audit: (documentIds, provider, signal) =>
+    api.post('/enterprise/audit-summary', { documentIds, provider }, { signal, timeout: 120000 }),
   export: () => api.get('/analytics/export', { params: { format: 'json' } }),
 }
 export const admin = {

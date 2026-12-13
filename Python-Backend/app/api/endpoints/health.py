@@ -1,5 +1,5 @@
-from fastapi import APIRouter
 from app.schemas.domain_schemas import HealthResponse
+from fastapi import APIRouter
 
 router = APIRouter()
 

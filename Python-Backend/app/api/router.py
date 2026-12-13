@@ -1,5 +1,6 @@
 from fastapi import APIRouter
-from app.api.endpoints import health, documents, chat, enterprise, financial
+
+from app.api.endpoints import chat, documents, enterprise, financial, health
 
 router = APIRouter()
 

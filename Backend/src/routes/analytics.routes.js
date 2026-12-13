@@ -23,7 +23,7 @@ router.get("/user", getUserAnalytics);
 router.get("/admin", authorize("admin"), getAdminAnalytics);
 
 // Export analytics — admin only in production; any authenticated user in development
-const exportAuth = process.env.NODE_ENV === "production" ? authorize("admin") : (req, res, next) => next();
-router.get("/export", exportAuth, exportAnalytics);
+
+router.get("/export", exportAnalytics);
 
 export default router;

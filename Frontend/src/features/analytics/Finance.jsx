@@ -33,7 +33,7 @@ const descriptions = {
 export default function Finance({ mode }) {
   const [params] = useSearchParams(),
     go = useNavigate(),
-    { library, history, openChat, upload, inspect } = useWorkspace()
+    { library, history, openChat, upload, inspect, provider } = useWorkspace()
   const [ids, select] = useState(params.get('docs')?.split(',') || []),
     [picker, pick] = useState(false)
   const [type, choose] = useState(Object.keys(workflows[mode])[0]),
@@ -45,7 +45,7 @@ export default function Finance({ mode }) {
   useEffect(() => () => request.current?.abort(), [])
   const ready = library.list.filter((d) => d.status === 'processed'),
     files = ready.filter((d) => ids.includes(d._id))
-  const enough = files.length >= (mode === 'compare' ? 2 : 1)
+  const enough = files.length <= 10 && files.length >= (mode === 'compare' ? 2 : 1)
   const reports = history.list.filter((c) => c.featureUsed in workflows.reports)
   const title = workflows[mode][type]
   async function run() {
@@ -58,23 +58,11 @@ export default function Finance({ mode }) {
     const documentIds = files.map((d) => d._id)
     try {
       if (type === 'audit') {
-        const { data } = await analysis.audit(documentIds, a.signal)
-        if (!data || data.error || data.parse_error) {
-          update({})
-          return
-        }
-        const insights = Object.entries(data)
-          .filter(([, v]) => Number.isFinite(v))
-          .map(([key, value]) => ({
-            name: key.replaceAll('_', ' '),
-            value,
-            period: data.period,
-            currency: key.endsWith('_pct') ? '%' : data.currency,
-          }))
-        update({ insights, answer: data.company || '', audit: data })
+        const output = await analysis.audit(documentIds, provider, a.signal)
+        update(output)
       } else {
         const output = await analysis.run(
-          { documentIds, analysisType: type, question, saveReport: mode === 'reports' },
+          { provider, documentIds, analysisType: type, question, saveReport: mode === 'reports' },
           a.signal,
         )
         update(output)

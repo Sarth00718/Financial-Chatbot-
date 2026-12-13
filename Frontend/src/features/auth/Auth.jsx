@@ -31,6 +31,7 @@ export function Password({ label = 'Password', name = 'password', current }) {
 }
 export function validatePasswords(data) {
   const password = data.newPassword || data.password
+  if (new TextEncoder().encode(password).length > 72) return 'Use a password of at most 72 bytes.'
   if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(password))
     return 'Include uppercase and lowercase letters and a number.'
   if (password !== data.confirmPassword) return 'Passwords do not match.'
@@ -156,7 +157,8 @@ export default function Auth({ mode }) {
               {(register || reset) && (
                 <>
                   <small>
-                    Use 6–100 characters with an uppercase letter, a lowercase letter and a number.
+                    Use 6 or more characters (maximum 72 bytes) with an uppercase letter, a
+                    lowercase letter and a number.
                   </small>
                   <Password label="Confirm password" name="confirmPassword" />
                 </>

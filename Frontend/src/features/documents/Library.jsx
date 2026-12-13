@@ -1,3 +1,4 @@
+import { useAuth } from '../../contexts/AuthContext'
 import { useState } from 'react'
 import {
   ArrowDown,
@@ -60,6 +61,7 @@ function DocumentItem({ doc, grid, checked, toggle }) {
         doc.status === 'processed' && ['Start conversation', a.chat, MessageSquarePlus],
         ['Rename', a.rename, Pencil],
         ['Download', () => download(doc), Download],
+        doc.status === 'processed' && ['Rebuild index', a.reindex, RotateCw],
         a.retry && ['Retry processing', a.retry, RotateCw],
         ['Delete', a.remove, Trash2],
       ]}
@@ -102,6 +104,7 @@ function DocumentItem({ doc, grid, checked, toggle }) {
   )
 }
 export default function Library() {
+  const { user } = useAuth()
   const { library, upload, openChat } = useWorkspace(),
     go = useNavigate()
   const [term, set] = useState(''),
@@ -184,17 +187,20 @@ export default function Library() {
           <button className="control" onClick={() => choose([])}>
             Clear
           </button>
-          {ids.length > 0 && (
+          {ids.length > 10 && <small>Choose at most ten ready files.</small>}
+          {ids.length > 0 && ids.length <= 10 && (
             <>
               <button className="btn" onClick={() => openChat(null, ids)}>
                 Chat
               </button>
-              <button
-                className="btn primary"
-                onClick={() => go('/analytics?docs=' + ids.join(','))}
-              >
-                Analyze
-              </button>
+              {['admin', 'analyst'].includes(user.role) && (
+                <button
+                  className="btn primary"
+                  onClick={() => go('/analytics?docs=' + ids.join(','))}
+                >
+                  Analyze
+                </button>
+              )}
             </>
           )}
         </div>

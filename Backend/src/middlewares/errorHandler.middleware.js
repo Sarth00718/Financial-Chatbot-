@@ -1,76 +1,33 @@
-/**
- * Global Error Handler Middleware
- * Catches all errors and sends consistent error responses
- */
-
 import logger from "../services/logger.service.js";
-
-/**
- * Global error handling middleware
- * Must be defined after all routes
- */
-export const errorHandler = (err, req, res, _next) => {
-  // Default to 500 Internal Server Error
-  let statusCode = err.statusCode || 500;
-  let message = err.message || "Internal Server Error";
-  let errors = err.errors || [];
-
-  // Handle specific error types
-
-  // Mongoose validation error
-  if (err.name === "ValidationError") {
-    statusCode = 400;
-    message = "Validation Error";
-    errors = Object.values(err.errors).map((e) => e.message);
-  }
-
-  // Mongoose duplicate key error
-  if (err.code === 11000) {
+import { ApiError } from "../utils/ApiError.js";
+export function errorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  let statusCode = 500,
+    message = "Service temporarily unavailable",
+    errors = [];
+  if (err instanceof ApiError && err.statusCode < 500) {
+    statusCode = err.statusCode;
+    message = err.message;
+    errors = err.errors;
+  } else if (err.code === 11000) {
     statusCode = 409;
-    message = "Duplicate Entry";
-    const field = Object.keys(err.keyPattern)[0];
-    errors = [`${field} already exists`];
-  }
-
-  // JWT errors
-  if (err.name === "JsonWebTokenError") {
-    statusCode = 401;
-    message = "Invalid token";
-  }
-
-  if (err.name === "TokenExpiredError") {
-    statusCode = 401;
-    message = "Token expired";
-  }
-
-  // Multer file upload errors
-  if (err.name === "MulterError") {
+    message = "Duplicate entry";
+  } else if (err.status === 413 || err.code === "LIMIT_FILE_SIZE") {
+    statusCode = 413;
+    message = "Payload too large";
+  } else if (
+    err.name === "MulterError" ||
+    err.name === "ValidationError" ||
+    err.name === "CastError" ||
+    err.status === 400
+  ) {
     statusCode = 400;
-    if (err.code === "LIMIT_FILE_SIZE") {
-      message = "File size too large (max 50MB)";
-    } else if (err.code === "LIMIT_FILE_COUNT") {
-      message = "Too many files (max 10)";
-    } else {
-      message = "File upload error";
-    }
-  }
-
-  if (statusCode>=500){message="Service temporarily unavailable";errors=[]}
-  // Log error
-  logger.error(`${statusCode} - ${message}`, {
-    method: req.method,
-    url: req.path,
-    ip: req.ip,
-    userId: req.user?._id,
-
-  });
-
-  // Send error response
-  res.status(statusCode).json({
-    success: false,
-    statusCode,
-    message,
-    errors,
-
-  });
-};
+    message = "Invalid request";
+  } else if (err.isAxiosError || err.statusCode === 502) {
+    statusCode = 502;
+    message = "Upstream service unavailable";
+  } else if (err.statusCode === 503) statusCode = 503;
+  if (statusCode >= 500)
+    logger.error("Request failed", { method: req.method, statusCode });
+  res.status(statusCode).json({ success: false, statusCode, message, errors });
+}

@@ -16,7 +16,7 @@ export default function ExportReports({ messages, conversationTitle }) {
         '\n\nSources\n' +
         m.citations
           .map((c, i) =>
-            [i + 1, c.filename, c.sheet, c.page !== 'N/A' && c.page, c.snippet]
+            [c.sourceId || i + 1, c.filename, c.sheet, c.page !== 'N/A' && c.page, c.snippet]
               .filter(Boolean)
               .join(' · '),
           )
@@ -33,8 +33,12 @@ export default function ExportReports({ messages, conversationTitle }) {
 
     doc.setFontSize(20)
     doc.setTextColor(8, 116, 90)
-    doc.text(conversationTitle || 'Financial AI Chat Report', margin, yPosition)
-    yPosition += 10
+    const titleLines = doc.splitTextToSize(
+      (conversationTitle || 'Financial AI Chat Report').replaceAll('₹', 'INR '),
+      pageWidth - 2 * margin,
+    )
+    doc.text(titleLines, margin, yPosition)
+    yPosition += 10 * titleLines.length
 
     doc.setFontSize(10)
     doc.setTextColor(100, 100, 100)
@@ -58,7 +62,7 @@ export default function ExportReports({ messages, conversationTitle }) {
 
       doc.setFontSize(10)
       doc.setTextColor(50, 50, 50)
-      const lines = doc.splitTextToSize(msg.content, pageWidth - 2 * margin)
+      const lines = doc.splitTextToSize(msg.content.replaceAll('₹', 'INR '), pageWidth - 2 * margin)
 
       lines.forEach((line) => {
         if (yPosition > pageHeight - 30) {

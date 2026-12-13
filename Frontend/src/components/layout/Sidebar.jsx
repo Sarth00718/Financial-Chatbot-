@@ -187,7 +187,13 @@ export default function Sidebar() {
       <div className="sideScroll">
         <nav>
           {!compact && <div className="eyebrow">Workspace</div>}
-          {routes.map(nav)}
+          {routes
+            .filter(
+              ([path]) =>
+                !['analytics', 'compare', 'reports'].includes(path) ||
+                ['analyst', 'admin'].includes(user.role),
+            )
+            .map(nav)}
           {user.role === 'admin' && nav(['admin', ShieldCheck])}
         </nav>
         {!compact && (

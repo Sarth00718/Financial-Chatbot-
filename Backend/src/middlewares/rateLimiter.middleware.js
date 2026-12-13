@@ -3,7 +3,7 @@
  * Protects against brute force and DDoS attacks
  */
 
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 /**
  * General API rate limiter
@@ -11,7 +11,7 @@ import rateLimit from "express-rate-limit";
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10000, // Increased for development to prevent blocking
+  max: 600,
   message: {
     success: false,
     message: "Too many requests from this IP, please try again later.",
@@ -26,7 +26,7 @@ export const apiLimiter = rateLimit({
  */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1000, // Increased for development to prevent blocking
+  max: 10,
   message: {
     success: false,
     message: "Too many authentication attempts, please try again later.",

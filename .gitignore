@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 venv/
+.venv/
 __pycache__/
 *.pyc
 *.pyo
@@ -62,8 +63,9 @@ vector_store/
 Thumbs.db
 .DS_Store
 
-# Docker
-.dockerignore
+# Distribution archives
+FinChat-AI-clean.zip
+.ruff_cache/
 
 # Misc
 *.bak

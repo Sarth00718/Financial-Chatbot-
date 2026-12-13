@@ -1,241 +1,297 @@
-from typing import List, Dict
-from app.services.rag.stream import generate, emit
+import asyncio
 import json
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+import math
+import re
 
-from app.services.rag.core import RAGCore
-from app.core.prompts import (
-    SMART_CHAT_PROMPT,
-    DOCUMENT_ANALYSIS_PROMPT,
-    ANALYTICAL_INSIGHTS_PROMPT,
-    GENERAL_CONVERSATION_PROMPT,
-    INTENT_CLASSIFICATION_PROMPT,
-    GENERAL_FINANCE_PROMPT,
-    FINANCIAL_TEMPLATE_PROMPT,
-    ENTERPRISE_PROMPTS
-)
+from app.core.prompts import TASKS, VERSION
+from app.schemas.domain_schemas import QueryResponse
+from app.services.financial.evidence import calculate_from_sources, reported_metrics
+from app.services.rag.core import Provider
+from app.services.rag.stream import emit, generate
+from app.services.vector_store import vector_store
 
-class RAGChatService(RAGCore):
-    """
-    RAG Service for standard chat, routing, and enterprise analysis.
-    """
+INSUFFICIENT = "The selected evidence is insufficient. Please check the document, units and reporting period or provide the missing figures."
+REF = re.compile(r"\[(S\d+)\]")
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:,\d{3})*(?:\.\d+)?(?![\w.]\d)")
 
-    async def _classify_intent(self, question: str) -> dict:
-        raw_answer = await self._invoke_llm(
-            INTENT_CLASSIFICATION_PROMPT, {"question": question}, stream_output=False
-        )
-        parsed = self._parse_json_output(raw_answer)
-        if isinstance(parsed, dict) and "intent" in parsed:
-            return parsed
-        return {"intent": "general_conversation", "requires_document_context": False}
 
-    async def smart_chat(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
-        print("\n[MODE] Smart Chat Mode -> Intent Classification")
-        emit(status="Interpreting your question")
-        intent_data = await self._classify_intent(question)
-        intent = intent_data.get("intent", "general_conversation")
-        requires_rag = intent_data.get("requires_document_context", True)
+def numbers(text):
+    return {n.replace(",", "") for n in NUMBER.findall(text)}
 
-        print(f"  [INTENT] {intent} (Requires RAG: {requires_rag})")
 
-        # Route Enterprise Intents directly
-        if intent in ENTERPRISE_PROMPTS:
-            return await self.enterprise_analysis(intent, question, chat_history, namespaces)
-
-        # Route Non-RAG Intents
-        if not requires_rag:
-            if intent == "general_finance":
-                return await self.general_finance(question, chat_history)
-            if intent == "financial_template":
-                return await self.financial_template(question, chat_history)
-            return await self.general_conversation(question, chat_history)
-
-        # Fallback to standard Smart Chat Document Q&A
-        relevant_docs, context, error_resp = self._get_document_context(question, namespaces)
-        if error_resp:
-            return error_resp
-
-        history = self._format_chat_history(chat_history)
-        return await self._run_rag_chain(
-            SMART_CHAT_PROMPT,
-            {"context": context, "chat_history": history, "question": question},
-            relevant_docs,
-        )
-
-    async def document_analysis(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
-        relevant_docs, context, error_resp = self._get_document_context(question, namespaces)
-        if error_resp:
-            return error_resp
-
-        return await self._run_rag_chain(
-            DOCUMENT_ANALYSIS_PROMPT,
-            {"context": context, "question": question},
-            relevant_docs,
-        )
-
-    async def analytical_insights(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
-        relevant_docs, context, error_resp = self._get_document_context(question, namespaces)
-        if error_resp:
-            return error_resp
-
-        return await self._run_rag_chain(
-            ANALYTICAL_INSIGHTS_PROMPT,
-            {"context": context, "question": question},
-            relevant_docs,
-        )
-
-    async def enterprise_analysis(self, analysis_type: str, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
-        print(f"\n[MODE] Enterprise Analysis: {analysis_type}")
-
-        default_questions = {
-            "executive_summary": "Provide a comprehensive executive summary of the financial documents.",
-            "financial_ratios": "Calculate and interpret all available financial ratios.",
-            "swot_analysis": "Perform a complete SWOT analysis based on the documents.",
-            "risk_analysis": "Identify and assess all financial and operational risks.",
-            "company_comparison": "Compare financial performance across companies or periods in the documents.",
-            "multi_document_comparison": "Compare data across all uploaded documents and highlight discrepancies.",
-            "kpi_extraction": "Extract all key financial KPIs from the documents.",
-            "explain_mode": question or "Explain the key financial concepts in these documents.",
-            "trend_analysis": "Analyze financial trends across all available time periods.",
-            "report_generator": "Generate a comprehensive financial analysis report.",
+def evidence(docs):
+    sources = {}
+    # Include each document's best hit before filling the remaining budget by score.
+    best = {}
+    for d in docs:
+        best.setdefault(d.metadata["vector_namespace"], d)
+    seen = set()
+    budget = 14000
+    for d in [*best.values(), *docs]:
+        meta = d.metadata
+        key = (meta["vector_namespace"], meta["chunk_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(d.page_content) > budget:
+            continue
+        budget -= len(d.page_content)
+        sid = f"S{len(sources) + 1}"
+        sources[sid] = {
+            "sourceId": sid,
+            "chunkId": key[1],
+            "namespace": key[0],
+            "documentId": meta["document_id"],
+            "filename": meta["filename"],
+            "type": meta.get("type", "text"),
+            "sheet": meta.get("sheet", ""),
+            "page": str(meta.get("page", "N/A")),
+            "text": d.page_content,
         }
+    return sources
 
-        effective_question = question.strip() or default_questions.get(
-            analysis_type, "Analyze the uploaded financial documents."
+
+def result(answer, sources, mode, insights=None, calculations=None):
+    ids = list(dict.fromkeys(REF.findall(answer)))
+    if any(i not in sources for i in ids):
+        raise ValueError("Invalid citation")
+    citations = [{**sources[i], "snippet": sources[i]["text"][:1200]} for i in ids]
+    charts = []
+    groups = {}
+    for item in insights or []:
+        groups.setdefault((item["name"], item["currency"]), []).append(item)
+    for (name, unit), items in groups.items():
+        if len(items) > 1 and all(i["period"] for i in items):
+            charts.append(
+                {
+                    "title": name + " " + unit,
+                    "type": "bar",
+                    "xAxis": [i["period"] for i in items],
+                    "series": [{"name": name, "data": [i["value"] for i in items]}],
+                }
+            )
+    return QueryResponse(
+        answer=answer,
+        citations=citations,
+        insights=insights or [],
+        visualizations=charts,
+        analysisType=mode if mode in TASKS else None,
+        metadata={
+            "promptVersion": VERSION,
+            "chunksRetrieved": len(sources),
+            "calculations": calculations or [],
+        },
+    ).model_dump()
+
+
+def statement_result(sources, mode, question=""):
+    rows = list(reported_metrics(sources))
+    if question:
+        match = re.fullmatch(
+            r"(?:what (?:is|was) |show |give me )?(?:the )?(?:company['’]s )?(?:reported )?([a-z ]+)\??",
+            question.strip().lower(),
         )
-
-        retrieval_queries = {
-            "executive_summary": "revenue profit income assets liabilities cash flow overview summary",
-            "financial_ratios": "revenue gross profit operating income net income assets liabilities equity margins",
-            "swot_analysis": "strengths weaknesses opportunities threats competitive advantage risk strategy",
-            "risk_analysis": "risk uncertainty volatility debt compliance regulatory market credit liquidity",
-            "company_comparison": "revenue profit comparison segment performance year over year",
-            "multi_document_comparison": "revenue income assets comparison period financial data",
-            "kpi_extraction": "revenue EBITDA EPS margin ROE ROA cash flow KPI metric",
-            "trend_analysis": "quarterly annual revenue income trend growth decline period",
-            "report_generator": "financial performance revenue income balance sheet cash flow",
-        }
-
-        search_query = retrieval_queries.get(analysis_type, effective_question)
-        relevant_docs, context, error_resp = self._get_document_context(search_query, namespaces)
-        if error_resp:
-            error_resp["metadata"] = {"analysisType": analysis_type}
-            return error_resp
-
-        prompt_template = ENTERPRISE_PROMPTS[analysis_type]
-        variables = {
-            "context": context,
-            "question": effective_question,
-            "analysis_type": analysis_type,
-        }
-        if analysis_type == "explain_mode":
-            variables["chat_history"] = self._format_chat_history(chat_history)
-
-        result = await self._run_rag_chain(prompt_template, variables, relevant_docs, strict_json=True)
-        result["metadata"] = {
-            "analysisType": analysis_type,
-            "documentsAnalyzed": len(namespaces),
-            "chunksRetrieved": len(relevant_docs),
-        }
-        result["analysisType"] = analysis_type
-        return result
-
-    async def enterprise_charts(self, analysis_type: str, question: str, chat_history: List[Dict[str, str]], namespaces: List[str]) -> Dict:
-        from app.core.prompts import ENTERPRISE_CHARTS_PROMPT
-        if not namespaces:
-            return {"analysisType": analysis_type, "visualizations": [], "metadata": {"error": "no_documents"}, "citations": []}
-
-        effective_question = question.strip() or "Generate visualization payloads for this analysis."
-        relevant_docs, context, error_resp = self._get_document_context(effective_question, namespaces)
-        if error_resp:
-            return {"analysisType": analysis_type, "visualizations": [], "metadata": error_resp, "citations": []}
-
-        variables = {
-            "context": context,
-            "question": effective_question,
-            "analysis_type": analysis_type,
-        }
-        if analysis_type == "explain_mode":
-            variables["chat_history"] = self._format_chat_history(chat_history)
-
-        result = await self._run_rag_chain(ENTERPRISE_CHARTS_PROMPT, variables, relevant_docs, strict_json=True)
-        return {
-            "analysisType": analysis_type,
-            "visualizations": result.get("visualizations", []),
-            "metadata": result.get("metadata", {}),
-            "citations": result.get("citations", []),
-        }
-
-    async def _run_non_rag(self, prompt_template: str, question: str, chat_history: List[Dict[str, str]]) -> Dict:
-        history = self._format_chat_history(chat_history)
-        raw_answer = await self._invoke_llm(
-            prompt_template, {"chat_history": history, "question": question}, stream_output=True
+        if not match:
+            return None
+        rows = [row for row in rows if row["name"] == match[1].strip()]
+    if not rows:
+        return None
+    if {r["documentId"] for r in rows} != {s["documentId"] for s in sources.values()}:
+        return None
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["name"], []).append(row)
+    lines = ["**Reported figures**"]
+    for name, items in groups.items():
+        values = [f"{i['amount']} {i['currency']} [{i['sourceId']}]" for i in items]
+        lines.append("- " + name.capitalize() + " — " + " · ".join(values))
+    if mode in ("executive_summary", "report_generator"):
+        lines.append(
+            "\nOnly directly labelled figures could be verified. Qualitative conclusions are unavailable."
         )
+    return result("\n".join(lines), sources, mode, rows)
 
-        parsed = self._parse_json_output(raw_answer)
-        if isinstance(parsed, dict):
-            return {
-                "answer": parsed.get("answer", raw_answer),
-                "citations": [],
-                "documents": parsed.get("documents", {}),
-                "insights": parsed.get("insights", {}),
-                "general": parsed.get("general", {}),
-                "visualizations": parsed.get("visualizations", []),
+
+def validate_output(raw, sources, mode):
+    parsed = json.loads(raw)
+    if (
+        not isinstance(parsed, dict)
+        or not isinstance(parsed.get("answer"), str)
+        or not parsed["answer"].strip()
+    ):
+        raise ValueError("Invalid answer")
+    answer = parsed["answer"].strip()
+    ids = set(REF.findall(answer))
+    if ids - sources.keys() or re.search(
+        r"\[(?:S\d|source\b|page\b|\d+\])", REF.sub("", answer), re.IGNORECASE
+    ):
+        raise ValueError("Invalid citation")
+    if not sources:
+        return result(answer, {}, mode)
+    if parsed.get("insufficient") or not ids:
+        return result(INSUFFICIENT, {}, mode)
+    if mode in ("company_comparison", "multi_document_comparison") and {
+        sources[i]["namespace"] for i in ids
+    } != {s["namespace"] for s in sources.values()}:
+        return result(INSUFFICIENT, {}, mode)
+    # Reject unreferenced figures and invented page labels even when other citations are valid.
+    for line in answer.splitlines():
+        clean = REF.sub("", line)
+        cited = [sources[i] for i in REF.findall(line)]
+        if re.search(r"\b(?:page|p\.)\s*\d", clean, re.IGNORECASE) or numbers(
+            clean
+        ) - numbers(" ".join(i["text"] for i in cited)):
+            return result(INSUFFICIENT, {}, mode)
+    insights = []
+    for item in parsed.get("insights") or []:
+        if not isinstance(item, dict):
+            continue
+        sid = item.get("sourceId")
+        value = item.get("value")
+        if (
+            not isinstance(sid, str)
+            or sid not in ids
+            or type(value) not in (float, int)
+            or not math.isfinite(value)
+        ):
+            continue
+        source = sources[sid]
+        text = source["text"].casefold()
+        name, unit, period = [
+            str(item.get(k) or "").strip() for k in ("name", "currency", "period")
+        ]
+        if not name or any(v.casefold() not in text for v in (name, unit, period)):
+            continue
+        if value not in [float(n) for n in numbers(text)]:
+            continue
+        insights.append(
+            {
+                "name": name,
+                "value": value,
+                "currency": unit,
+                "period": period,
+                "sourceId": sid,
+                "filename": source["filename"],
+                "page": source["page"],
             }
+        )
+    return result(answer, sources, mode, insights)
 
-        return {
-            "answer": raw_answer,
-            "citations": [],
-            "documents": {},
-            "insights": {},
-            "general": {},
-            "visualizations": [],
+
+class RAGChatService:
+    def __init__(self, provider="auto"):
+        self.provider = provider
+
+    async def get_answer(self, question, chat_history, namespaces, feature_mode):
+        mode = feature_mode
+        history = [
+            {"role": h["role"], "content": h["content"][:600]}
+            for h in chat_history[-8:]
+            if h.get("role") in ("user", "assistant") and h.get("content")
+        ]
+        if mode == "General_Conversation":
+            namespaces = []
+        if not namespaces and (
+            mode not in ("General_Conversation", "Smart_Chat")
+            or re.search(
+                r"\b(uploaded|my (?:file|document)|attached)\b", question, re.IGNORECASE
+            )
+        ):
+            return result("Select a ready document to answer this question.", {}, mode)
+        sources = {}
+        if namespaces:
+            emit(status="Retrieving document evidence")
+            query = question or TASKS.get(mode, "")
+            if mode in TASKS:
+                query += " revenue profit assets liabilities cash flow"
+            if re.search(
+                r"\b(previous|that|it|this|which document|explain more)\b",
+                question,
+                re.IGNORECASE,
+            ):
+                query = (
+                    next(
+                        (
+                            h["content"]
+                            for h in reversed(history)
+                            if h["role"] == "user"
+                        ),
+                        "",
+                    )
+                    + " "
+                    + query
+                )
+            docs = await asyncio.to_thread(vector_store.search, query, namespaces)
+            sources = evidence(docs)
+            if not sources or (
+                mode in ("company_comparison", "multi_document_comparison")
+                and len({s["namespace"] for s in sources.values()})
+                != len(set(namespaces))
+            ):
+                return result(INSUFFICIENT, {}, mode)
+            if mode == "kpi_extraction" and not question:
+                extracted = statement_result(sources, mode)
+                if extracted:
+                    return extracted
+            calculations = calculate_from_sources(
+                question, sources, available=mode == "financial_ratios"
+            )
+            if calculations is not None:
+                if not calculations:
+                    return result(INSUFFICIENT, {}, mode)
+                lines = []
+                for c in calculations:
+                    inputs = ", ".join(f"{k} = {v}" for k, v in c["inputs"].items())
+                    refs = " ".join("[" + i + "]" for i in c["sourceIds"])
+                    lines.append(
+                        f"**{c['metric'].replace('_', ' ').title()}** {format(c['result'], '.2f').rstrip('0').rstrip('.')} {c['unit']}\n\n{c['formula']} ({inputs} {c['currency'] or ''}) {refs}"
+                    )
+                return result(
+                    "\n\n".join(lines), sources, mode, calculations=calculations
+                )
+            if re.search(r"\btotal debt\b", question, re.IGNORECASE) and not any(
+                "debt" in s["text"].lower() for s in sources.values()
+            ):
+                return result(
+                    "Total debt is missing from the retrieved evidence.", {}, mode
+                )
+        variables = {
+            "history": history,
+            "evidence": {
+                i: {
+                    k: v
+                    for k, v in s.items()
+                    if k in ("filename", "page", "sheet", "text")
+                }
+                for i, s in sources.items()
+            },
+            "question": question or TASKS.get(mode, ""),
         }
-
-    async def general_conversation(self, question: str, chat_history: List[Dict[str, str]]) -> Dict:
-        print("\n[MODE] General Conversation Mode")
-        return await self._run_non_rag(GENERAL_CONVERSATION_PROMPT, question, chat_history)
-
-    async def general_finance(self, question: str, chat_history: List[Dict[str, str]]) -> Dict:
-        print("\n[MODE] General Finance Mode")
-        return await self._run_non_rag(GENERAL_FINANCE_PROMPT, question, chat_history)
-
-    async def financial_template(self, question: str, chat_history: List[Dict[str, str]]) -> Dict:
-        print("\n[MODE] Financial Template Mode")
-        return await self._run_non_rag(FINANCIAL_TEMPLATE_PROMPT, question, chat_history)
-
-    async def get_answer(self, question: str, chat_history: List[Dict[str, str]], namespaces: List[str], feature_mode: str) -> Dict:
-        print(f"\n{'='*60}")
-        print(f"[QUERY] New Request")
-        print(f"  Mode: {feature_mode}")
-
-        print(f"  Documents: {len(namespaces)}")
-        print(f"{'='*60}")
-
-        try:
-            # Check if it's an enterprise feature directly
-            if feature_mode in ENTERPRISE_PROMPTS:
-                result = await self.enterprise_analysis(feature_mode, question, chat_history, namespaces)
-            elif feature_mode == "Smart_Chat":
-                result = await self.smart_chat(question, chat_history, namespaces)
-            elif feature_mode == "Document_Analysis":
-                result = await self.document_analysis(question, chat_history, namespaces)
-            elif feature_mode == "Analytical_Insights":
-                result = await self.analytical_insights(question, chat_history, namespaces)
-            elif feature_mode == "General_Conversation":
-                result = await self.general_conversation(question, chat_history)
-            else:
-                print(f"[WARNING] Unknown mode '{feature_mode}', using Smart Chat")
-                result = await self.smart_chat(question, chat_history, namespaces)
-
-            print(f"\n{'='*60}")
-            print(f"[OK] Query completed successfully")
-            print(f"{'='*60}\n")
-            return result
-
-        except Exception as exc:
-            raise RuntimeError("AI response unavailable") from exc
-
-
-chat_service = RAGChatService()
+        provider = Provider(self.provider, mode)
+        # Never display unvalidated document claims as streaming deltas.
+        raw = (
+            await provider.ainvoke(variables)
+            if sources
+            else await generate(provider, variables)
+        )
+        validated = validate_output(raw, sources, mode)
+        if (
+            sources
+            and not validated["citations"]
+            and question
+            and mode in ("Smart_Chat", "Document_Analysis", "Analytical_Insights")
+        ):
+            return statement_result(sources, mode, question) or validated
+        if (
+            not validated["citations"]
+            and not question
+            and mode
+            in (
+                "executive_summary",
+                "report_generator",
+                "multi_document_comparison",
+                "company_comparison",
+            )
+        ):
+            return statement_result(sources, mode) or validated
+        return validated

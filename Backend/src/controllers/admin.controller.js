@@ -1,3 +1,4 @@
+import { removeFiles } from "../services/ai.service.js";
 /**
  * Admin Controller
  * Handles admin operations: user management, statistics, and system monitoring
@@ -69,8 +70,8 @@ export const getAllUsers = asyncHandler(async (req, res) => {
           pages: Math.ceil(total / parseInt(limit)),
         },
       },
-      "Users retrieved successfully"
-    )
+      "Users retrieved successfully",
+    ),
   );
 });
 
@@ -87,7 +88,7 @@ export const getUserDetails = asyncHandler(async (req, res) => {
 
   // Get user
   const user = await User.findById(userId).select(
-    "-password -refreshToken -emailVerificationToken"
+    "-password -refreshToken -emailVerificationToken",
   );
 
   if (!user) {
@@ -97,10 +98,14 @@ export const getUserDetails = asyncHandler(async (req, res) => {
   // Get user statistics
   const conversationCount = await Conversation.countDocuments({ user: userId });
   const messageCount = await Message.countDocuments({
-    conversation: { $in: await Conversation.find({ user: userId }).distinct("_id") },
+    conversation: {
+      $in: await Conversation.find({ user: userId }).distinct("_id"),
+    },
   });
   const documentCount = await Document.countDocuments({
-    conversation: { $in: await Conversation.find({ user: userId }).distinct("_id") },
+    conversation: {
+      $in: await Conversation.find({ user: userId }).distinct("_id"),
+    },
   });
 
   // Get recent activity
@@ -121,8 +126,8 @@ export const getUserDetails = asyncHandler(async (req, res) => {
         },
         recentActivity: recentConversations,
       },
-      "User details retrieved successfully"
-    )
+      "User details retrieved successfully",
+    ),
   );
 });
 
@@ -139,27 +144,30 @@ export const updateUserRole = asyncHandler(async (req, res) => {
   }
 
   if (!["user", "admin", "analyst"].includes(role)) {
-    throw new ApiError(400, "Invalid role. Must be 'user', 'admin' or 'analyst'");
+    throw new ApiError(
+      400,
+      "Invalid role. Must be 'user', 'admin' or 'analyst'",
+    );
   }
 
   // Prevent self-demotion
-  if (userId === req.user._id.toString() && role === "user") {
+  if (userId.toLowerCase() === req.user._id.toString() && role !== "admin") {
     throw new ApiError(400, "You cannot demote yourself");
   }
 
   const user = await User.findByIdAndUpdate(
     userId,
     { role },
-    { new: true }
+    { returnDocument: "after" },
   ).select("-password -refreshToken");
 
   if (!user) {
     throw new ApiError(404, "User not found");
   }
 
-  return res.status(200).json(
-    new ApiResponse(200, user, "User role updated successfully")
-  );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, user, "User role updated successfully"));
 });
 
 /**
@@ -179,14 +187,14 @@ export const toggleUserStatus = asyncHandler(async (req, res) => {
   }
 
   // Prevent self-blocking
-  if (userId === req.user._id.toString() && !isActive) {
+  if (userId.toLowerCase() === req.user._id.toString() && !isActive) {
     throw new ApiError(400, "You cannot block yourself");
   }
 
   const user = await User.findByIdAndUpdate(
     userId,
     { isActive },
-    { new: true }
+    { returnDocument: "after" },
   ).select("-password -refreshToken");
 
   if (!user) {
@@ -198,13 +206,15 @@ export const toggleUserStatus = asyncHandler(async (req, res) => {
     await User.findByIdAndUpdate(userId, { $unset: { refreshToken: 1 } });
   }
 
-  return res.status(200).json(
-    new ApiResponse(
-      200,
-      user,
-      `User ${isActive ? "activated" : "blocked"} successfully`
-    )
-  );
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        user,
+        `User ${isActive ? "activated" : "blocked"} successfully`,
+      ),
+    );
 });
 
 /**
@@ -219,48 +229,19 @@ export const deleteUser = asyncHandler(async (req, res) => {
   }
 
   // Prevent self-deletion
-  if (userId === req.user._id.toString()) {
+  if (userId.toLowerCase() === req.user._id.toString()) {
     throw new ApiError(400, "You cannot delete yourself");
   }
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
-    // Find user
-    const user = await User.findById(userId).session(session);
-
-    if (!user) {
-      throw new ApiError(404, "User not found");
-    }
-
-    // Get all user's conversations
-    const conversations = await Conversation.find({ user: userId }).session(session);
-    const conversationIds = conversations.map((c) => c._id);
-
-    // Delete all messages
-    await Message.deleteMany({ conversation: { $in: conversationIds } }).session(session);
-
-    // Delete all documents
-    await Document.deleteMany({ conversation: { $in: conversationIds } }).session(session);
-
-    // Delete all conversations
-    await Conversation.deleteMany({ user: userId }).session(session);
-
-    // Delete user
-    await User.findByIdAndDelete(userId).session(session);
-
-    await session.commitTransaction();
-
-    return res.status(200).json(
-      new ApiResponse(200, {}, "User and all associated data deleted successfully")
-    );
-  } catch (error) {
-    await session.abortTransaction();
-    throw error;
-  } finally {
-    session.endSession();
-  }
+  const user = await User.findById(userId);
+  if (!user) throw new ApiError(404, "User not found");
+  const ids = await Conversation.distinct("_id", { user: userId });
+  const filter = { conversation: { $in: ids } };
+  await removeFiles(userId, await Document.find(filter));
+  await Message.deleteMany(filter);
+  await Conversation.deleteMany({ user: userId });
+  await User.deleteOne({ _id: userId });
+  res.json(new ApiResponse(200, {}));
 });
 
 /**
@@ -391,8 +372,8 @@ export const getDashboardStatistics = asyncHandler(async (req, res) => {
         userGrowth,
         topUsers,
       },
-      "Dashboard statistics retrieved successfully"
-    )
+      "Dashboard statistics retrieved successfully",
+    ),
   );
 });
 
@@ -427,8 +408,8 @@ export const getSystemLogs = asyncHandler(async (req, res) => {
           pages: Math.ceil(total / parseInt(limit)),
         },
       },
-      "System logs retrieved successfully"
-    )
+      "System logs retrieved successfully",
+    ),
   );
 });
 
@@ -438,7 +419,8 @@ export const getSystemLogs = asyncHandler(async (req, res) => {
  */
 export const getSystemHealth = asyncHandler(async (req, res) => {
   // Check database connection
-  const dbStatus = mongoose.connection.readyState === 1 ? "connected" : "disconnected";
+  const dbStatus =
+    mongoose.connection.readyState === 1 ? "connected" : "disconnected";
 
   // Get memory usage
   const memoryUsage = process.memoryUsage();
@@ -450,7 +432,7 @@ export const getSystemHealth = asyncHandler(async (req, res) => {
     new ApiResponse(
       200,
       {
-        status: "healthy",
+        status: dbStatus === "connected" ? "healthy" : "degraded",
         database: dbStatus,
         uptime: Math.floor(uptime),
         memory: {
@@ -460,7 +442,7 @@ export const getSystemHealth = asyncHandler(async (req, res) => {
         },
         timestamp: new Date().toISOString(),
       },
-      "System health retrieved successfully"
-    )
+      "System health retrieved successfully",
+    ),
   );
 });

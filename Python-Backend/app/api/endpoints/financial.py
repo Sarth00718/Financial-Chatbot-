@@ -1,17 +1,17 @@
-from typing import Any, Dict, Optional
+from typing import Any
+
+from app.services.financial.calculator import SUPPORTED_METRICS, calculate_metric
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-
-from app.services.financial.calculator import calculate_metric, SUPPORTED_METRICS
 
 router = APIRouter()
 
 
 class FinancialCalculationRequest(BaseModel):
     metric: str = Field(..., min_length=1)
-    inputs: Dict[str, Any] = Field(default_factory=dict)
-    currency: Optional[str] = None
-    period: Optional[str] = None
+    inputs: dict[str, Any] = Field(default_factory=dict)
+    currency: str | None = None
+    period: str | None = None
 
 
 @router.get("/formulas")

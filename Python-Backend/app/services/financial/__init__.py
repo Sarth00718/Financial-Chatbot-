@@ -1,3 +1,3 @@
-from app.services.financial.calculator import calculate_metric, SUPPORTED_METRICS
+from app.services.financial.calculator import SUPPORTED_METRICS, calculate_metric
 
-__all__ = ["calculate_metric", "SUPPORTED_METRICS"]
+__all__ = ["SUPPORTED_METRICS", "calculate_metric"]

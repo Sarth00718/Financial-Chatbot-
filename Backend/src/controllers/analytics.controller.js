@@ -19,7 +19,9 @@ export const getUserAnalytics = asyncHandler(async (req, res) => {
   const userId = req.user._id;
 
   // Get total conversations
-  const totalConversations = await Conversation.countDocuments({ user: userId });
+  const totalConversations = await Conversation.countDocuments({
+    user: userId,
+  });
 
   // Get total messages sent by user
   const conversations = await Conversation.find({ user: userId }).select("_id");
@@ -93,7 +95,7 @@ export const getUserAnalytics = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(
-      new ApiResponse(200, analytics, "User analytics retrieved successfully")
+      new ApiResponse(200, analytics, "User analytics retrieved successfully"),
     );
 });
 
@@ -194,7 +196,7 @@ export const getAdminAnalytics = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(
-      new ApiResponse(200, analytics, "Admin analytics retrieved successfully")
+      new ApiResponse(200, analytics, "Admin analytics retrieved successfully"),
     );
 });
 
@@ -239,7 +241,9 @@ export const exportAnalytics = asyncHandler(async (req, res) => {
   } else {
     // Export user analytics
     const userId = req.user._id;
-    const conversations = await Conversation.find({ user: userId }).select("_id");
+    const conversations = await Conversation.find({ user: userId }).select(
+      "_id",
+    );
     const conversationIds = conversations.map((c) => c._id);
 
     const totalConversations = conversations.length;
@@ -276,7 +280,14 @@ export const exportAnalytics = asyncHandler(async (req, res) => {
         });
       } else if (Array.isArray(value)) {
         value.forEach((item, index) => {
-          csvRows.push(`${key}[${index}],${JSON.stringify(item)}`);
+          csvRows.push(
+            key +
+              "[" +
+              index +
+              '],"' +
+              JSON.stringify(item).replaceAll('"', '""') +
+              '"',
+          );
         });
       } else {
         csvRows.push(`${key},${value}`);
@@ -287,7 +298,7 @@ export const exportAnalytics = asyncHandler(async (req, res) => {
     res.setHeader("Content-Type", "text/csv");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="analytics-${Date.now()}.csv"`
+      `attachment; filename="analytics-${Date.now()}.csv"`,
     );
     return res.send(csv);
   }
@@ -296,7 +307,7 @@ export const exportAnalytics = asyncHandler(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader(
     "Content-Disposition",
-    `attachment; filename="analytics-${Date.now()}.json"`
+    `attachment; filename="analytics-${Date.now()}.json"`,
   );
   return res.json(data);
 });

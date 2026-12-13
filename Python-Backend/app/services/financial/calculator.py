@@ -1,6 +1,7 @@
 """Deterministic Decimal-based financial calculation engine."""
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Any, Dict, List, Optional
+
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any
 
 
 def _to_decimal(value: Any, field: str) -> Decimal:
@@ -11,17 +12,21 @@ def _to_decimal(value: Any, field: str) -> Decimal:
         dec = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"Invalid numeric value for '{field}': {value}") from exc
-    if not dec.is_finite():
+    if not dec.is_finite() or abs(dec.adjusted()) > 20:
         raise ValueError(f"Non-finite numeric value for '{field}': {value}")
     return dec
 
 
 def _round(value: Decimal, places: int = 2) -> float:
-    quant = Decimal("1") if places == 0 else Decimal(f"1.{'0' * places}")
+    quant = Decimal(1) if places == 0 else Decimal(f"1.{'0' * places}")
+    if abs(value.adjusted()) > 24:
+        raise ValueError("Result outside supported range")
     return float(value.quantize(quant, rounding=ROUND_HALF_UP))
 
 
-def _ratio(numerator: Decimal, denominator: Decimal, label: str, scale: int = 1) -> Decimal:
+def _ratio(
+    numerator: Decimal, denominator: Decimal, label: str, scale: int = 1
+) -> Decimal:
     if denominator == 0:
         raise ValueError(f"Cannot compute {label}: denominator is zero")
     return (numerator / denominator) * Decimal(scale)
@@ -29,19 +34,21 @@ def _ratio(numerator: Decimal, denominator: Decimal, label: str, scale: int = 1)
 
 def calculate_metric(
     metric: str,
-    inputs: Dict[str, Any],
-    currency: Optional[str] = None,
-    period: Optional[str] = None,
-) -> Dict[str, Any]:
+    inputs: dict[str, Any],
+    currency: str | None = None,
+    period: str | None = None,
+) -> dict[str, Any]:
     """Calculate a validated financial metric using Decimal arithmetic."""
     key = (metric or "").strip().lower()
-    assumptions: List[str] = []
+    assumptions: list[str] = []
 
     if key == "revenue_growth":
         curr = _to_decimal(inputs.get("current_revenue"), "current_revenue")
         prev = _to_decimal(inputs.get("previous_revenue"), "previous_revenue")
         if prev <= 0:
-            raise ValueError("Cannot compute revenue_growth: previous_revenue must be positive")
+            raise ValueError(
+                "Cannot compute revenue_growth: previous_revenue must be positive"
+            )
         res = _ratio(curr - prev, prev, "revenue_growth", scale=100)
         formula = "((current_revenue - previous_revenue) / previous_revenue) * 100"
         unit = "%"
@@ -79,10 +86,9 @@ def calculate_metric(
         unit = "x"
     elif key == "quick_ratio":
         ca = _to_decimal(inputs.get("current_assets"), "current_assets")
-        inv = _to_decimal(inputs.get("inventory", 0), "inventory")
+        inv = _to_decimal(inputs.get("inventory"), "inventory")
         cl = _to_decimal(inputs.get("current_liabilities"), "current_liabilities")
-        if "inventory" not in inputs:
-            assumptions.append("Inventory assumed 0 as it was not provided.")
+
         res = _ratio(ca - inv, cl, "quick_ratio")
         formula = "(current_assets - inventory) / current_liabilities"
         unit = "x"
@@ -115,9 +121,12 @@ def calculate_metric(
         end = _to_decimal(inputs.get("ending_value"), "ending_value")
         years = _to_decimal(inputs.get("years"), "years")
         if begin <= 0 or end <= 0 or years <= 0:
-            raise ValueError("Cannot compute cagr: beginning_value, ending_value, and years must be positive")
-        ratio_float = float(end / begin) ** (1.0 / float(years)) - 1.0
-        res = Decimal(str(ratio_float * 100))
+            raise ValueError(
+                "Cannot compute cagr: beginning_value, ending_value, and years must be positive"
+            )
+        if years < Decimal("0.01"):
+            raise ValueError("Invalid period")
+        res = ((end / begin) ** (Decimal(1) / years) - 1) * 100
         formula = "((ending_value / beginning_value) ** (1 / years) - 1) * 100"
         unit = "%"
     elif key == "budget_variance":

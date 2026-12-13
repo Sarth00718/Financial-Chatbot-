@@ -27,7 +27,8 @@ const messageSchema = new mongoose.Schema(
       required: true,
     },
     // Optional: Documents referenced in this message
-    feedback: {type:String,enum:["up","down",null]},
+    requestHash: { type: String, select: false },
+    feedback: { type: String, enum: ["up", "down", null] },
     sourceDocuments: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -38,7 +39,11 @@ const messageSchema = new mongoose.Schema(
     citations: [
       {
         page: { type: String, default: "N/A" },
-        filename: String, sheet: String,
+        sourceId: String,
+        documentId: String,
+        chunkId: String,
+        filename: String,
+        sheet: String,
         source: { type: String, default: "" },
         type: { type: String, default: "text" },
         snippet: { type: String, default: "" },
@@ -60,7 +65,8 @@ const messageSchema = new mongoose.Schema(
     // Analysis type for enterprise modes
     analysisType: { type: String, default: null },
   },
-  { timestamps: true } // Automatically add createdAt and updatedAt
+  { timestamps: true }, // Automatically add createdAt and updatedAt
 );
 
+messageSchema.index({ conversation: 1, createdAt: -1 });
 export const Message = mongoose.model("Message", messageSchema);

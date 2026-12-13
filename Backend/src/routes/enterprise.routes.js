@@ -4,7 +4,7 @@
  */
 
 import { Router } from "express";
-import { authenticate } from "../middlewares/auth.middleware.js";
+import { authenticate, authorize } from "../middlewares/auth.middleware.js";
 import {
   runEnterpriseAnalysis,
   getEnterpriseCharts,
@@ -16,6 +16,7 @@ import {
 const router = Router();
 
 router.use(authenticate);
+router.use(authorize("analyst", "admin"));
 
 router.get("/analysis-types", getAnalysisTypes);
 router.post("/analyze", runEnterpriseAnalysis);

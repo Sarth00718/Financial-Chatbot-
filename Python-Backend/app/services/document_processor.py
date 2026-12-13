@@ -1,245 +1,84 @@
-"""
-Document Processing Service
-Handles multi-format document processing with a Strategy Pattern parser system.
-"""
+from pathlib import Path
+from threading import Lock
 
-import os
 import requests
-import base64
-from typing import List, Optional
-from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage
 
+from app.core.logger import logger
 from app.core.settings import settings
-from app.services.vector_store import vector_store
 from app.services.parsers import PARSERS
+from app.services.vector_store import vector_store
+
+# PyMuPDF documents must not be processed concurrently in threads.
+processing = Lock()
 
 
-class DocumentProcessor:
-    def __init__(self):
-        """Initialize processor with text splitter and optional vision model"""
-        self.text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=settings.CHUNK_SIZE,
-            chunk_overlap=settings.CHUNK_OVERLAP,
-        )
+def process_file(file_path: str, file_name: str, progress=None):
+    ext = Path(file_name).suffix.lower()
+    if (
+        ext not in PARSERS
+        or ext != Path(file_path).suffix.lower()
+        or not 0 < Path(file_path).stat().st_size <= 50 * 1024**2
+    ):
+        raise ValueError("Unsupported file")
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=settings.CHUNK_SIZE,
+        chunk_overlap=settings.CHUNK_OVERLAP,
+        separators=["\n\n", "\n", " ", ""],
+    )
+    return PARSERS[ext](splitter, progress).extract(file_path, file_name)
 
-        # Enable vision model: Gemini as primary with Groq as fallback
-        self.groq_vision_llm = None
+
+def notify(document_id, status, **details):
+    url = (
+        f"{settings.NODE_WEBHOOK_URL.rstrip('/')}/api/v1/documents/{document_id}/status"
+    )
+    for _ in range(3):
         try:
-            self.groq_vision_llm = ChatOpenAI(
-                model=settings.VISION_MODEL,
-                base_url="https://api.groq.com/openai/v1",
-                api_key=settings.GROQ_API_KEY,
-                temperature=0.1,
-                max_tokens=500,
+            response = requests.patch(
+                url,
+                json={"status": status, **details},
+                headers={"x-webhook-secret": settings.WEBHOOK_SECRET},
+                timeout=5,
+                allow_redirects=False,
             )
-        except Exception as e:
-            from app.core.logger import logger
-            logger.error(f"Failed to initialize Groq vision model: {e}")
+            if response.status_code == 200:
+                return True
+            if response.status_code in (401, 404, 409):
+                break
+        except requests.RequestException:
+            continue
+    logger.error("Document status callback unavailable")
+    return False
 
-        self.gemini_vision_llm = None
-        if settings.GEMINI_API_KEY:
-            try:
-                try:
-                    from langchain_google_genai import ChatGoogleGenerativeAI
 
-                    self.gemini_vision_llm = ChatGoogleGenerativeAI(
-                        model=settings.GEMINI_VISION_MODEL,
-                        google_api_key=settings.GEMINI_API_KEY,
-                        temperature=0.1,
-                        max_output_tokens=500,
-                    )
-                except Exception:
-                    self.gemini_vision_llm = ChatOpenAI(
-                        model=settings.GEMINI_VISION_MODEL,
-                        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-                        api_key=settings.GEMINI_API_KEY,
-                        temperature=0.1,
-                        max_tokens=500,
-                    )
-                print(f"[VISION] Primary: Gemini Vision ({settings.GEMINI_VISION_MODEL})")
-            except Exception as e:
-                from app.core.logger import logger
+def process_document_pipeline(request):
+    doc = request.documentId
+    reported = set()
 
-                logger.error(f"Failed to setup Gemini Vision: {e}")
-                self.gemini_vision_llm = None
+    def progress(stage):
+        if stage not in reported:
+            reported.add(stage)
+            if not notify(doc, "processing", stage=stage):
+                raise RuntimeError("Processing no longer active")
 
-    def _describe_image_bytes(self, image_bytes: bytes, context: str = "") -> str:
-        """
-        Uses 3-tier fallback chain for image/chart/table content extraction:
-        1. Primary: Gemini Vision
-        2. Fallback 1: Groq Vision
-        3. Fallback 2: OCR Service (OCR.Space)
-        """
-        if not image_bytes:
-            return ""
-
-        try:
-            b64_img = base64.b64encode(image_bytes).decode("utf-8")
-
-            prompt = (
-                "Describe the contents of this image in detail. "
-                "If it contains a table, chart, diagram, or text, extract all key data points, structure, and text."
-            )
-            if context:
-                prompt += f"\nContext surrounding the image: {context}"
-
-            msg = HumanMessage(
-                content=[
-                    {"type": "text", "text": prompt},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"},
-                    },
-                ]
-            )
-
-            # 1. Primary: Gemini Vision
-            if self.gemini_vision_llm:
-                try:
-                    response = self.gemini_vision_llm.invoke([msg])
-                    content = response.content.strip() if hasattr(response, "content") else str(response)
-                    if content:
-                        print(f"    [VISION] Extracted via Gemini Vision ({settings.GEMINI_VISION_MODEL})")
-                        return f"[VISION DESCRIPTION (Gemini): {content}]"
-                except Exception as e:
-                    from app.core.logger import logger
-                    logger.warning(f"Gemini Vision failed ({e}). Falling back...")
-
-            # 2. Fallback 1: Groq Vision
-            if self.groq_vision_llm:
-                try:
-                    response = self.groq_vision_llm.invoke([msg])
-                    content = response.content.strip() if hasattr(response, "content") else str(response)
-                    if content:
-                        print(f"    [VISION] Extracted via Groq Vision ({settings.VISION_MODEL})")
-                        return f"[VISION DESCRIPTION (Groq): {content}]"
-                except Exception as e:
-                    from app.core.logger import logger
-                    if "decommissioned" in str(e).lower() or "400" in str(e):
-                        logger.info("Groq Vision model is decommissioned/unavailable. Switching image fallback directly to OCR.")
-                        self.groq_vision_llm = None  # Disable to avoid repeating error on subsequent images
-                    else:
-                        logger.warning(f"Groq Vision fallback failed ({e}). Falling back to OCR...")
-
-            # 3. Fallback 2: OCR Service (OCR.Space)
-            try:
-                from app.services.ocr_service import ocr_service
-                ocr_text = ocr_service.extract_text_from_image_bytes(image_bytes)
-                if ocr_text and not ocr_text.startswith("[OCR"):
-                    print(f"    [OCR] Extracted text via OCR.Space fallback ({len(ocr_text)} chars)")
-                    return f"[OCR EXTRACTED TEXT:\n{ocr_text}]"
-            except Exception as e:
-                from app.core.logger import logger
-                logger.error(f"OCR fallback failed: {e}")
-
-            return "[Image/chart present - vision and OCR extraction unavailable]"
-
-        except Exception as e:
-            from app.core.logger import logger
-            logger.error(f"Vision processing failed: {e}")
-            return f"[Image/chart present - vision failed: {e}]"
-
-    def process_file(self, file_path: str, file_name: str, progress=None) -> List[Document]:
-        ext = os.path.splitext(file_name)[1].lower()
-        parser_cls = PARSERS.get(ext)
-        if not parser_cls:
-            raise ValueError(f"Unsupported file type: {ext}")
-        if not os.path.exists(file_path):
-            raise FileNotFoundError(f"File not found: {file_path}")
-
-        parser = parser_cls(self.text_splitter, self._describe_image_bytes)
-        if progress:
-            parser.progress = progress
-        return parser.extract(file_path, file_name)
-
-    def process_document_pipeline(
-        self,
-        document_id: str,
-        file_path: str,
-        file_name: str,
-        vector_namespace: str,
-    ) -> None:
-        """
-        End-to-end pipeline:
-        1. Extract content (text + tables + images)
-        2. Embed and store in FAISS vector store
-        3. Notify Node.js backend via webhook
-        """
-        print(f"\n{'='*60}")
-        print(f"[PIPELINE] Starting: {file_name}")
-        print(f"  Document ID : {document_id}")
-        print(f"  Namespace   : {vector_namespace}")
-        print(f"{'='*60}")
-
-        try:
-            # Step 1 - Extract
-            self._notify_backend(document_id, "processing", stage="extracting")
-            reported = set()
-
-            def progress(stage):
-                if stage not in reported:
-                    reported.add(stage)
-                    self._notify_backend(document_id, "processing", stage=stage)
-
-            chunks = self.process_file(file_path, file_name, progress)
-
-            # Enrich chunk metadata
+    try:
+        with processing:
+            progress("extracting")
+            chunks = process_file(request.filePath, request.fileName, progress)
             for chunk in chunks:
-                if chunk.metadata is None:
-                    chunk.metadata = {}
-                chunk.metadata["document_id"] = document_id
-                chunk.metadata["filename"] = file_name
-                chunk.metadata["vector_namespace"] = vector_namespace
-
-            # Step 2 - Embed + store
-            print(f"\n[VECTOR] Creating embeddings for {len(chunks)} chunks...")
-            if not chunks:
-                raise ValueError("No readable content")
-            self._notify_backend(document_id, "processing", stage="embedding")
+                chunk.metadata.update(
+                    document_id=doc, vector_namespace=request.vectorNamespace
+                )
+            progress("embedding")
             vector_store.create_vector_store(
-                chunks, vector_namespace,
-                on_index=lambda: self._notify_backend(document_id, "processing", stage="indexing"),
+                chunks, request.vectorNamespace, on_index=lambda: progress("indexing")
             )
-
-            # Step 3 - Notify success
-            print(f"\n[WEBHOOK] Notifying Node.js backend...")
-            self._notify_backend(document_id, status="processed", page_count=chunks[0].metadata.get("page_count"))
-
-            print(f"\n{'='*60}")
-            print(f"[OK] Pipeline completed successfully!")
-            print(f"{'='*60}\n")
-
-        except Exception as e:
-            print(f"\n{'='*60}")
-            print(f"[ERROR] Pipeline failed: {e}")
-            print(f"{'='*60}\n")
-            self._notify_backend(document_id, status="failed", error="Document processing failed")
-
-    def _notify_backend(
-        self,
-        document_id: str,
-        status: str,
-        error: Optional[str] = None,
-        stage: Optional[str] = None,
-        page_count: Optional[int] = None,
-    ) -> None:
-        """Send status webhook to Node.js backend."""
-        try:
-            url = f"{settings.NODE_WEBHOOK_URL}/api/v1/documents/{document_id}/status"
-            payload = {"status": status, "stage": stage, "pageCount": page_count}
-            if error:
-                payload["errorMessage"] = error
-            resp = requests.patch(url, json=payload, headers={"x-webhook-secret": settings.WEBHOOK_SECRET}, timeout=10)
-            if resp.status_code == 200:
-                print(f"[WEBHOOK] Notification sent (status={status})")
-            else:
-                print(f"[WARNING] Webhook returned HTTP {resp.status_code}")
-        except Exception as e:
-            print(f"[WARNING] Webhook notification failed: {e}")
-
-
-# Singleton instance
-document_processor = DocumentProcessor()
+            notify(doc, "processed", pageCount=chunks[0].metadata.get("page_count"))
+    except Exception as exc:  # noqa: BLE001 - A failed background task must mark its MongoDB record failed.
+        logger.error("Document processing failed (%s)", type(exc).__name__)
+        notify(
+            doc,
+            "failed",
+            errorMessage="File unreadable, unsupported or indexing failed.",
+        )

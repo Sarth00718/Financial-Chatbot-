@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import { ApiError } from "../utils/ApiError.js";
@@ -11,10 +12,7 @@ import {
 const storage = multer.diskStorage({
   destination: UPLOADS_DIR,
   filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    const name = path.basename(file.originalname, ext);
-    cb(null, `${name}-${uniqueSuffix}${ext}`);
+    cb(null, randomUUID() + path.extname(file.originalname).toLowerCase());
   },
 });
 
@@ -26,11 +24,23 @@ const fileFilter = (req, file, cb) => {
   if (ALLOWED_FILE_TYPES[extension]?.includes(file.mimetype)) {
     return cb(null, true);
   }
-  cb(new ApiError(400, "Upload a PDF, Excel (XLSX, XLS), CSV, TXT, PNG or JPEG file."), false);
+  cb(
+    new ApiError(
+      400,
+      "Upload a PDF, Excel (XLSX, XLS), CSV, TXT, PNG or JPEG file.",
+    ),
+    false,
+  );
 };
 
 export const uploadMultiple = multer({
   storage,
-  limits: { fileSize: MAX_FILE_SIZE },
+  limits: {
+    fileSize: MAX_FILE_SIZE,
+    files: MAX_FILES_PER_UPLOAD,
+    fields: 1,
+    fieldSize: 128,
+    parts: 12,
+  },
   fileFilter,
 }).array("documents", MAX_FILES_PER_UPLOAD);

@@ -35,11 +35,7 @@ export const validate = (schema) => {
           message: err.message,
         }));
 
-        throw new ApiError(
-          400,
-          "Validation failed",
-          formattedErrors
-        );
+        throw new ApiError(400, "Validation failed", formattedErrors);
       }
 
       throw new ApiError(400, error.message || "Validation failed");

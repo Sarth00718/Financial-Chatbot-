@@ -71,7 +71,7 @@ export function Prompts({ fill }) {
 }
 export function ModelSelector() {
   const { models, provider, choose } = useWorkspace()
-  if (!models.length) return null
+  if (!models.length) return <small>AI model unavailable</small>
   return (
     <Dropdown
       label="AI model"
@@ -86,7 +86,8 @@ export function ModelSelector() {
         ]),
       ]}
     >
-      {models.find((m) => m.id === provider)?.label || 'Auto'}
+      {models.find((m) => m.id === provider)?.label ||
+        (provider === 'auto' ? 'Auto' : 'Unavailable')}
     </Dropdown>
   )
 }
@@ -172,6 +173,7 @@ export default function Composer({
       )}
       <textarea
         aria-label="Message"
+        maxLength={4000}
         rows={1}
         placeholder={
           drag ? 'Drop documents here' : 'Ask anything about your financial documents...'

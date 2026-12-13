@@ -24,6 +24,7 @@ function display(value) {
   return String(value)
 }
 function metricSources(i, citations = []) {
+  if (i.sourceId) return citations.filter((c) => c.sourceId === i.sourceId)
   const page = String(i.page ?? '').match(/^(?:page\s*)?(\d+)$/i)?.[1]
   if (!i.filename && !page) return []
   const found = citations.filter(

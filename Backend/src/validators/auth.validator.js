@@ -9,30 +9,31 @@ import { z } from "zod";
  * Register Schema
  */
 export const registerSchema = z.object({
-  body: z.object({
-    name: z
-      .string()
-      .min(2, "Name must be at least 2 characters")
-      .max(50, "Name cannot exceed 50 characters")
-      .trim(),
-    email: z
-      .string()
-      .email("Invalid email format")
-      .toLowerCase()
-      .trim(),
-    password: z
-      .string()
-      .min(6, "Password must be at least 6 characters")
-      .max(100, "Password cannot exceed 100 characters")
-      .regex(
-        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        "Password must contain at least one uppercase letter, one lowercase letter, and one number"
-      ),
-    confirmPassword: z.string(),
-  }).refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  }),
+  body: z
+    .object({
+      name: z
+        .string()
+        .min(2, "Name must be at least 2 characters")
+        .max(50, "Name cannot exceed 50 characters")
+        .trim(),
+      email: z.string().email("Invalid email format").toLowerCase().trim(),
+      password: z
+        .string()
+        .min(6, "Password must be at least 6 characters")
+        .refine(
+          (v) => Buffer.byteLength(v) <= 72,
+          "Password cannot exceed 72 bytes",
+        )
+        .regex(
+          /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+          "Password must contain at least one uppercase letter, one lowercase letter, and one number",
+        ),
+      confirmPassword: z.string(),
+    })
+    .refine((data) => data.password === data.confirmPassword, {
+      message: "Passwords do not match",
+      path: ["confirmPassword"],
+    }),
 });
 
 /**
@@ -40,35 +41,35 @@ export const registerSchema = z.object({
  */
 export const loginSchema = z.object({
   body: z.object({
-    email: z
-      .string()
-      .email("Invalid email format")
-      .toLowerCase()
-      .trim(),
+    email: z.string().email("Invalid email format").toLowerCase().trim(),
     password: z.string().min(1, "Password is required"),
   }),
 });
-
 
 /**
  * Change Password Schema
  */
 export const changePasswordSchema = z.object({
-  body: z.object({
-    currentPassword: z.string().min(1, "Current password is required"),
-    newPassword: z
-      .string()
-      .min(6, "Password must be at least 6 characters")
-      .max(100, "Password cannot exceed 100 characters")
-      .regex(
-        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        "Password must contain at least one uppercase letter, one lowercase letter, and one number"
-      ),
-    confirmPassword: z.string(),
-  }).refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  }),
+  body: z
+    .object({
+      currentPassword: z.string().min(1, "Current password is required"),
+      newPassword: z
+        .string()
+        .min(6, "Password must be at least 6 characters")
+        .refine(
+          (v) => Buffer.byteLength(v) <= 72,
+          "Password cannot exceed 72 bytes",
+        )
+        .regex(
+          /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+          "Password must contain at least one uppercase letter, one lowercase letter, and one number",
+        ),
+      confirmPassword: z.string(),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      message: "Passwords do not match",
+      path: ["confirmPassword"],
+    }),
 });
 
 /**

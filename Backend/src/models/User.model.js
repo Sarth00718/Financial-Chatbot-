@@ -22,10 +22,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [
-        /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
-        "Please provide a valid email",
-      ],
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please provide a valid email"],
     },
     password: {
       type: String,
@@ -54,16 +51,16 @@ const userSchema = new mongoose.Schema(
     // OAuth provider metadata
     authProvider: {
       type: String,
-      enum: ['local', 'google'],
-      default: 'local',
+      enum: ["local", "google"],
+      default: "local",
     },
     googleId: {
       type: String,
       select: false,
     },
 
-    resetHash:{type:String,select:false},
-    resetExpires:{type:Date,select:false},
+    resetHash: { type: String, select: false },
+    resetExpires: { type: Date, select: false },
     // Email Verification
     emailVerificationToken: {
       type: String,
@@ -85,38 +82,18 @@ const userSchema = new mongoose.Schema(
       type: Date,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Hash password before saving
-userSchema.pre("save", async function (next) {
-  // Only hash if password is modified
-  if (!this.isModified("password")) {
-    return next();
-  }
-
-  try {
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (error) {
-    next(error);
-  }
+userSchema.pre("save", async function () {
+  if (this.isModified("password"))
+    this.password = await bcrypt.hash(this.password, 12);
 });
 
 // Compare password method
 userSchema.methods.comparePassword = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
-};
-
-// Generate password reset token
-
-// Generate email verification token
-userSchema.methods.generateVerificationToken = function () {
-  const verificationToken = new mongoose.Types.ObjectId().toString();
-  this.emailVerificationToken = verificationToken;
-  this.emailVerificationExpire = Date.now() + 86400000; // 24 hours
-  return verificationToken;
 };
 
 export const User = mongoose.model("User", userSchema);

@@ -35,13 +35,21 @@ router.get("/statistics", getDashboardStatistics);
 router.get("/health", getSystemHealth);
 
 // System logs
-router.get("/logs", getSystemLogs);
+router.get("/logs", validate(getUsersQuerySchema), getSystemLogs);
 
 // User management
 router.get("/users", validate(getUsersQuerySchema), getAllUsers);
 router.get("/users/:userId", getUserDetails);
-router.patch("/users/:userId/role", validate(updateUserRoleSchema), updateUserRole);
-router.patch("/users/:userId/status", validate(toggleUserStatusSchema), toggleUserStatus);
+router.patch(
+  "/users/:userId/role",
+  validate(updateUserRoleSchema),
+  updateUserRole,
+);
+router.patch(
+  "/users/:userId/status",
+  validate(toggleUserStatusSchema),
+  toggleUserStatus,
+);
 router.delete("/users/:userId", deleteUser);
 
 export default router;

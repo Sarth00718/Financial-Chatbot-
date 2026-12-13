@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 /**
  * JWT Utility Functions
  * Handles token generation and verification
@@ -18,9 +19,13 @@ export const generateAccessToken = (payload) => {
  * Generate Refresh Token (long-lived)
  */
 export const generateRefreshToken = (payload) => {
-  return jwt.sign(payload, process.env.JWT_REFRESH_SECRET, {
-    expiresIn: process.env.JWT_REFRESH_EXPIRE || "7d",
-  });
+  return jwt.sign(
+    { ...payload, jti: randomUUID() },
+    process.env.JWT_REFRESH_SECRET,
+    {
+      expiresIn: process.env.JWT_REFRESH_EXPIRE || "7d",
+    },
+  );
 };
 
 /**
@@ -30,7 +35,9 @@ export const generateRefreshToken = (payload) => {
  */
 export const verifyAccessToken = (token) => {
   // Let the original JWT error propagate — do NOT wrap it
-  return jwt.verify(token, process.env.JWT_ACCESS_SECRET);
+  return jwt.verify(token, process.env.JWT_ACCESS_SECRET, {
+    algorithms: ["HS256"],
+  });
 };
 
 /**
@@ -38,7 +45,9 @@ export const verifyAccessToken = (token) => {
  * Preserves the original JWT error.
  */
 export const verifyRefreshToken = (token) => {
-  return jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+  return jwt.verify(token, process.env.JWT_REFRESH_SECRET, {
+    algorithms: ["HS256"],
+  });
 };
 
 /**
@@ -47,7 +56,7 @@ export const verifyRefreshToken = (token) => {
  */
 const getCookieOptions = () => {
   const isProduction = process.env.NODE_ENV === "production";
-  const sameSite = process.env.COOKIE_SAME_SITE || (isProduction ? "none" : "lax");
+  const sameSite = process.env.COOKIE_SAME_SITE || "lax";
   let secure = isProduction;
   if (process.env.COOKIE_SECURE === "false") secure = false;
   if (process.env.COOKIE_SECURE === "true") secure = true;
@@ -86,3 +95,23 @@ export const clearAuthCookies = (res) => {
   res.clearCookie("accessToken", options);
   res.clearCookie("refreshToken", options);
 };
+
+export const digest = (token) =>
+  createHash("sha256").update(token).digest("hex");
+export function setAccess(res, user) {
+  const token = generateAccessToken({
+    userId: user._id,
+    session: digest(user.refreshToken),
+  });
+  setTokenCookie(res, "accessToken", token, 15 * 60 * 1000);
+}
+export async function startSession(res, user) {
+  const refresh = generateRefreshToken({ userId: user._id });
+  user.refreshToken = digest(refresh);
+  await user.save();
+  setTokenCookie(res, "refreshToken", refresh, 7 * 24 * 60 * 60 * 1000);
+  setAccess(res, user);
+}
+export function matchesSession(decoded, user) {
+  return !!user?.refreshToken && decoded.session === digest(user.refreshToken);
+}

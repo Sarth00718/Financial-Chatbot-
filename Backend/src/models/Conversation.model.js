@@ -17,9 +17,9 @@ const conversationSchema = new mongoose.Schema(
     },
     // Title/name of the conversation
     selectionSaved: Boolean,
-    pinned: {type:Boolean, default:false},
-    archived: {type:Boolean, default:false},
-    sourceIds: [{type:mongoose.Schema.Types.ObjectId,ref:"Document"}],
+    pinned: { type: Boolean, default: false },
+    archived: { type: Boolean, default: false },
+    sourceIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Document" }],
     title: {
       type: String,
       required: true,
@@ -40,7 +40,8 @@ const conversationSchema = new mongoose.Schema(
       default: FEATURE_MODES.SMART,
     },
   },
-  { timestamps: true } // Automatically add createdAt and updatedAt
+  { timestamps: true }, // Automatically add createdAt and updatedAt
 );
 
+conversationSchema.index({ user: 1, updatedAt: -1 });
 export const Conversation = mongoose.model("Conversation", conversationSchema);

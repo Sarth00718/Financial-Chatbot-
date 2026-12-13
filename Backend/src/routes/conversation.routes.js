@@ -3,13 +3,16 @@
  * Handles conversation and message management
  */
 
-import { stream, models } from "../controllers/stream.controller.js";
+import {
+  stream,
+  models,
+  sendChatMessage,
+} from "../controllers/stream.controller.js";
 import { Router } from "express";
 import {
   getAllConversations,
   getConversationById,
   createConversation,
-  sendChatMessage,
   deleteConversation,
   updateConversation,
   searchConversations,

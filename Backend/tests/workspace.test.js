@@ -122,3 +122,79 @@ test("stream forwards provider and only resolved namespaces, replays a saved tur
   }
   assert.equal(ai.mock.callCount(), 1);
 });
+
+import { verifySources } from "../src/services/ai.service.js";
+import { authorize } from "../src/middlewares/auth.middleware.js";
+import { registerSchema } from "../src/validators/auth.validator.js";
+import { verifyAccessToken, matchesSession, digest } from "../src/utils/jwt.js";
+import jwt from "jsonwebtoken";
+test("server rejects expired tokens, revoked sessions and user access to analyst operations", (t) => {
+  const secret = "isolated-unit-test";
+  const previous = process.env.JWT_ACCESS_SECRET;
+  process.env.JWT_ACCESS_SECRET = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = previous;
+  });
+  assert.throws(
+    () =>
+      verifyAccessToken(jwt.sign({ userId: id }, secret, { expiresIn: -1 })),
+    /expired/,
+  );
+  assert.throws(() => verifyAccessToken("invalid"));
+  const decoded = { session: digest("digest") };
+  assert.equal(matchesSession(decoded, { refreshToken: "digest" }), true);
+  assert.equal(matchesSession(decoded, {}), false);
+  assert.throws(
+    () =>
+      authorize("admin", "analyst")({ user: { role: "user" } }, {}, () => {}),
+    { statusCode: 403 },
+  );
+  assert.equal(
+    registerSchema.safeParse({
+      body: {
+        name: "Test",
+        email: "bad",
+        password: "password",
+        confirmPassword: "password",
+      },
+    }).success,
+    false,
+  );
+});
+test("source names come from owned metadata and citation identifiers must match", () => {
+  const docs = [{ _id: id, fileName: "real.txt", vectorNamespace: "one" }];
+  const citation = {
+    documentId: id,
+    sourceId: "S1",
+    namespace: "one",
+    filename: "model.txt",
+  };
+  verifySources({ citations: [citation] }, docs);
+  assert.equal(citation.filename, "real.txt");
+  for (const change of [
+    { namespace: "two" },
+    { documentId: "other" },
+    { sourceId: "fake" },
+  ]) {
+    assert.throws(
+      () => verifySources({ citations: [{ ...citation, ...change }] }, docs),
+      { statusCode: 502 },
+    );
+  }
+});
+test("invalid stream input never reaches the database", async (t) => {
+  const send = await workspace(t);
+  for (const invalid of [
+    { provider: "unknown" },
+    { content: " " },
+    { content: "x".repeat(4001) },
+    { requestId: "short" },
+    { documentIds: ["not-an-id"] },
+  ]) {
+    assert.equal(
+      (await send("/stream", "POST", { ...question, ...invalid })).status,
+      400,
+    );
+  }
+});

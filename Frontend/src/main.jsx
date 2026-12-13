@@ -34,12 +34,15 @@ function App() {
         <Route element={user ? <Shell key={user._id} /> : <Navigate to="/login" replace />}>
           <Route index element={<Chat />} />
           <Route path="documents" element={<Library />} />
-          {['analytics', 'compare', 'reports'].map((mode) => (
-            <Route key={mode} path={mode} element={<Finance key={mode} mode={mode} />} />
-          ))}
+          {['analyst', 'admin'].includes(user?.role) &&
+            ['analytics', 'compare', 'reports'].map((mode) => (
+              <Route key={mode} path={mode} element={<Finance key={mode} mode={mode} />} />
+            ))}
           <Route path="settings" element={<Settings />} />
           <Route path="dashboard" element={<Settings usageOnly />} />
-          <Route path="executive" element={<Navigate replace to="/analytics" />} />
+          {['analyst', 'admin'].includes(user?.role) && (
+            <Route path="executive" element={<Navigate replace to="/analytics" />} />
+          )}
           {user?.role === 'admin' && <Route path="admin" element={<Admin />} />}
         </Route>
         <Route path="*" element={<Navigate replace to="/" />} />
