@@ -8,6 +8,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { Document } from "../models/Document.model.js";
 import { Conversation } from "../models/Conversation.model.js";
+import { Message } from "../models/Message.model.js";
 
 import axios from "axios";
 import mongoose from "mongoose";
@@ -178,7 +179,7 @@ export const uploadDocuments = asyncHandler(async (req, res) => {
       filePath: file.path, // Store full path for Python service access
       fileType: file.mimetype,
       status: "processing",
-      vectorNamespace: `doc-${uuidv4()}`, // Unique namespace for vector storage
+      vectorNamespace: `doc-${randomUUID()}`, // Unique namespace for vector storage
     });
 
     // Create system message to notify user

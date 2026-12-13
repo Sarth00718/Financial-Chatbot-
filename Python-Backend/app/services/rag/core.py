@@ -176,7 +176,8 @@ class RAGCore:
             page = str(meta.get("page", "N/A"))
             source = meta.get("source", "")
             dtype = meta.get("type", "text")
-            namespace = meta.get("namespace", "")
+            namespace = meta.get("namespace") or meta.get("vector_namespace", "")
+            document_id = str(meta.get("document_id", ""))
             key = (page, source, namespace, meta.get("sheet"))
 
             if key in seen:
@@ -190,6 +191,8 @@ class RAGCore:
 
             citations.append(
                 {
+                    "sourceId": f"S{len(citations) + 1}",
+                    "documentId": document_id,
                     "page": page,
                     "source": source,
                     "type": dtype,
