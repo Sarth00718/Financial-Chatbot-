@@ -67,3 +67,87 @@ def test_ten_consecutive_followup_questions_keep_document_context():
     asyncio.run(run_all())
     assert len(retrieval_calls) == 10
     assert all(ns == ["doc-test-1"] for _, ns in retrieval_calls)
+
+
+def test_modes_have_distinct_routing_and_general_skips_rag():
+    service = RAGChatService()
+
+    async def fake_invoke(prompt_template, variables, stream_output=False):
+        if "VERIFIED DETERMINISTIC CALCULATIONS" in prompt_template:
+            assert "current_ratio" in variables.get("verified_calculations", "")
+        if "### CONVERSATION HISTORY ###" in prompt_template:
+            assert "[Page 1]" not in variables.get("chat_history", "")
+        return json.dumps({"answer": "Mode response", "visualizations": []})
+
+    sample_docs = [
+        Document(
+            page_content="Current assets: 40\nCurrent liabilities: 20",
+            metadata={"page": 1, "document_id": "d1", "filename": "balance.pdf", "vector_namespace": "doc-1"},
+        )
+    ]
+
+    async def run_modes():
+        with patch("app.services.rag.core.vector_store.search", return_value=sample_docs) as mocked_search, \
+             patch.object(service, "_invoke_llm", side_effect=fake_invoke):
+            # Document_Analysis & Analytical_Insights require documents
+            no_doc_da = await service.get_answer("Analyze", [], [], "Document_Analysis")
+            assert "select or upload" in no_doc_da["answer"].lower()
+            no_doc_ai = await service.get_answer("Insights", [], [], "Analytical_Insights")
+            assert "select or upload" in no_doc_ai["answer"].lower()
+
+            # Analytical_Insights computes deterministic ratios and passes them to the prompt
+            ai_res = await service.get_answer("Compute current ratio", [], ["doc-1"], "Analytical_Insights")
+            assert ai_res["citations"]
+
+            # General_Conversation never calls vector_store.search even if namespaces are passed
+            calls_before = mocked_search.call_count
+            gen_res = await service.get_answer(
+                "What is EBITDA?",
+                [{"role": "assistant", "content": "Revenue was $120M [Page 1]."}],
+                ["doc-1"],
+                "General_Conversation",
+            )
+            assert gen_res["citations"] == []
+            assert mocked_search.call_count == calls_before
+
+            # General_Conversation guides user when asking about uploaded files
+            guide_res = await service.get_answer("Summarize my uploaded document", [], ["doc-1"], "General_Conversation")
+            assert "Smart Chat" in guide_res["answer"]
+            assert mocked_search.call_count == calls_before
+
+    asyncio.run(run_modes())
+
+
+def test_broad_overview_fallback_index_error_and_response_cleaning():
+    service = RAGChatService()
+    rep_docs = [
+        Document(
+            page_content="Revenue grew 25% to $100M. Formula: $$Growth = \\frac{100 - 80}{80}$$.",
+            metadata={"page": 1, "filename": "report.pdf", "vector_namespace": "doc-rep", "type": "text"},
+        )
+    ]
+
+    # 1. Broad/misspelled query falls back to representative chunks when similarity search returns []
+    with patch("app.services.rag.core.vector_store.search", return_value=[]), \
+         patch("app.services.rag.core.vector_store.get_representative_chunks", return_value=rep_docs) as rep_mock:
+        docs, ctx, err = service._get_document_context("smart chat summery", ["doc-rep"])
+        assert err is None
+        assert len(docs) == 1
+        assert rep_mock.called
+
+    # 2. Missing index is distinguished from missing information
+    with patch("app.services.rag.core.vector_store.search", return_value=[]), \
+         patch("app.services.rag.core.vector_store.get_representative_chunks", return_value=[]), \
+         patch("app.services.rag.core.vector_store.has_available_index", return_value=False):
+        docs, ctx, err = service._get_document_context("revenue", ["doc-missing"])
+        assert err is not None
+        assert "index is unavailable" in err["answer"].lower()
+
+    # 3. Clean stray JSON/empty arrays without harming Markdown or math
+    dirty = "Revenue is **$100M** [Page 1].\n\n$$Growth = \\frac{100 - 80}{80}$$\n\nVisualizations: []\n\"insights\": []"
+    cleaned = service._clean_answer_text(dirty)
+    assert "Visualizations" not in cleaned
+    assert "\"insights\"" not in cleaned
+    assert "$$Growth = \\frac{100 - 80}{80}$$" in cleaned
+
+

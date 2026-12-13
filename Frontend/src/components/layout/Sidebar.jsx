@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { Tooltip } from '@mui/material'
 import { useWorkspace, titles } from './AppShell'
+import { canAccessAdmin, canAccessAnalytics } from '../../constants/permissions'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 import {
@@ -191,10 +192,10 @@ export default function Sidebar() {
             .filter(
               ([path]) =>
                 !['analytics', 'compare', 'reports'].includes(path) ||
-                ['analyst', 'admin'].includes(user.role),
+                canAccessAnalytics(user.role),
             )
             .map(nav)}
-          {user.role === 'admin' && nav(['admin', ShieldCheck])}
+          {canAccessAdmin(user.role) && nav(['admin', ShieldCheck])}
         </nav>
         {!compact && (
           <section className="recent">

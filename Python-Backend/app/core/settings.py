@@ -9,13 +9,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", case_sensitive=True, hide_input_in_errors=True
     )
+    DEFAULT_PROVIDER: Literal["groq", "gemini"] = "groq"
     GROQ_API_KEY: str = ""
+    LLM_MODEL: str = "openai/gpt-oss-20b"
+    LLM_TEMPERATURE: float = 0.0
+    LLM_MAX_TOKENS: int = 2000
+    LLM_TIMEOUT: int = 60
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
-
-    # Groq API Key (Fallback provider)
-    GROQ_API_KEY: str
 
     # Optional: Your site URL and app name (not needed for Groq)
     OPENROUTER_SITE_URL: str = ""

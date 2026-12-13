@@ -8,7 +8,7 @@ import { Conversation } from "../src/models/Conversation.model.js";
 import { Message } from "../src/models/Message.model.js";
 import { Document } from "../src/models/Document.model.js";
 import { User } from "../src/models/User.model.js";
-import { generateAccessToken } from "../src/utils/jwt.js";
+import { generateAccessToken, digest } from "../src/utils/jwt.js";
 import enterpriseRoutes from "../src/routes/enterprise.routes.js";
 import adminRoutes from "../src/routes/admin.routes.js";
 import analyticsRoutes from "../src/routes/analytics.routes.js";
@@ -135,7 +135,7 @@ test("rbac enforces permissions for user, analyst and admin roles", async (t) =>
   t.mock.method(User, "findById", (uid) => ({
     select: async () => {
       const role = Object.keys(roles).find((r) => roles[r] === uid);
-      return role ? { _id: uid, role, isActive: true } : null;
+      return role ? { _id: uid, role, isActive: true, refreshToken: "test-refresh" } : null;
     },
   }));
   t.mock.method(axios, "get", async () => ({ data: { analysisTypes: ["executive_summary"] } }));
@@ -154,7 +154,7 @@ test("rbac enforces permissions for user, analyst and admin roles", async (t) =>
 
   const call = (role, path) =>
     fetch(base + path, {
-      headers: { authorization: "Bearer " + generateAccessToken({ userId: roles[role], role }) },
+      headers: { authorization: "Bearer " + generateAccessToken({ userId: roles[role], role, session: digest("test-refresh") }) },
     });
 
   assert.equal((await call("user", "/api/v1/enterprise/analysis-types")).status, 403);

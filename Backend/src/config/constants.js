@@ -28,6 +28,39 @@ export const ALLOWED_FILE_TYPES = {
   ".jpeg": ["image/jpeg"],
 };
 
+// User roles & centralized RBAC permissions
+export const ROLES = {
+  USER: "user",
+  ANALYST: "analyst",
+  ADMIN: "admin",
+};
+
+export const PERMISSIONS = {
+  CHAT: "chat",
+  DOCUMENTS: "documents",
+  SETTINGS: "settings",
+  ANALYTICS: "analytics",
+  COMPARE: "compare",
+  REPORTS: "reports",
+  EXECUTIVE: "executive",
+  ADMIN_USERS: "admin:users",
+  ADMIN_SYSTEM: "admin:system",
+};
+
+export const ROLE_PERMISSIONS = {
+  [ROLES.USER]: [PERMISSIONS.CHAT, PERMISSIONS.DOCUMENTS, PERMISSIONS.SETTINGS],
+  [ROLES.ANALYST]: [
+    PERMISSIONS.CHAT,
+    PERMISSIONS.DOCUMENTS,
+    PERMISSIONS.SETTINGS,
+    PERMISSIONS.ANALYTICS,
+    PERMISSIONS.COMPARE,
+    PERMISSIONS.REPORTS,
+    PERMISSIONS.EXECUTIVE,
+  ],
+  [ROLES.ADMIN]: Object.values(PERMISSIONS),
+};
+
 // Message roles
 export const MESSAGE_ROLES = {
   USER: "user",

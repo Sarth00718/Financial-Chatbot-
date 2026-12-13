@@ -67,6 +67,17 @@ export const getConversationById = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Conversation not found");
   }
 
+  // Filter out deleted documents from active sourceIds while keeping message history intact
+  if (conversation.sourceIds?.length) {
+    const existingIds = await Document.distinct("_id", {
+      _id: { $in: conversation.sourceIds },
+    });
+    const existingSet = new Set(existingIds.map((id) => id.toString()));
+    conversation.sourceIds = conversation.sourceIds.filter((id) =>
+      existingSet.has(id.toString()),
+    );
+  }
+
   // Get all messages in this conversation
   const messages = await Message.find({ conversation: conversationId })
     .sort({ createdAt: "asc" })
@@ -188,17 +199,15 @@ export const searchConversations = asyncHandler(async (req, res) => {
 });
 export const updateConversation = asyncHandler(async (req, res) => {
   const { conversationId } = req.params;
-  const { title, featureUsed } = req.body;
-
-  // Validate input
-  const { pinned, archived } = req.body;
+  const { title, featureUsed, pinned, archived, sourceIds } = req.body;
   if (
     !title &&
     !featureUsed &&
     typeof pinned !== "boolean" &&
-    typeof archived !== "boolean"
+    typeof archived !== "boolean" &&
+    !Array.isArray(sourceIds)
   ) {
-    throw new ApiError(400, "Title or featureUsed must be provided");
+    throw new ApiError(400, "Update fields must be provided");
   }
 
   if (title && (typeof title !== "string" || title.trim() === "")) {
@@ -218,6 +227,24 @@ export const updateConversation = asyncHandler(async (req, res) => {
   if (typeof archived === "boolean") updateData.archived = archived;
   if (title) updateData.title = title.trim();
   if (featureUsed) updateData.featureUsed = featureUsed;
+  if (Array.isArray(sourceIds)) {
+    if (sourceIds.some((d) => !mongoose.isValidObjectId(d))) {
+      throw new ApiError(400, "Invalid document ID in sourceIds");
+    }
+    const userConvIds = await Conversation.distinct("_id", { user: req.user._id });
+    const ownedDocs = sourceIds.length
+      ? await Document.distinct("_id", {
+          _id: { $in: sourceIds },
+          conversation: { $in: userConvIds },
+        })
+      : [];
+    const ownedSet = new Set(ownedDocs.map((id) => id.toString()));
+    if (sourceIds.some((id) => !ownedSet.has(String(id)))) {
+      throw new ApiError(403, "One or more selected documents are not accessible");
+    }
+    updateData.sourceIds = sourceIds;
+    updateData.selectionSaved = true;
+  }
 
   // Update conversation (verify ownership)
   const conversation = await Conversation.findOneAndUpdate(
@@ -228,6 +255,17 @@ export const updateConversation = asyncHandler(async (req, res) => {
 
   if (!conversation) {
     throw new ApiError(404, "Conversation not found");
+  }
+
+  // Filter out deleted documents from active sourceIds while keeping message history intact
+  if (conversation.sourceIds?.length) {
+    const existingIds = await Document.distinct("_id", {
+      _id: { $in: conversation.sourceIds },
+    });
+    const existingSet = new Set(existingIds.map((id) => id.toString()));
+    conversation.sourceIds = conversation.sourceIds.filter((id) =>
+      existingSet.has(id.toString()),
+    );
   }
 
   return res

@@ -37,6 +37,40 @@ export function Prose({ text }) {
     </div>
   )
 }
+function cleanResponseText(raw) {
+  if (typeof raw !== 'string') return ''
+  return raw
+    .replace(
+      /^(?:Visualizations|Insights|Sources|Documents|General|Metadata)\s*:?\s*(?:\[\s*\]|\{\s*\})\s*$/gim,
+      '',
+    )
+    .replace(/^"(?:visualizations|insights|documents|general|metadata|citations)"\s*:\s*(?:\[\s*\]|\{\s*\}),?\s*$/gim, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function hasValidInsights(insights) {
+  if (Array.isArray(insights)) return insights.length > 0
+  if (insights && typeof insights === 'object') {
+    return Object.values(insights).some((v) =>
+      Array.isArray(v) ? v.length > 0 : Boolean(typeof v === 'string' ? v.trim() : v),
+    )
+  }
+  return false
+}
+
+function filterValidCharts(charts) {
+  if (!Array.isArray(charts)) return []
+  return charts.filter(
+    (c) =>
+      c &&
+      Array.isArray(c.xAxis) &&
+      c.xAxis.length > 0 &&
+      Array.isArray(c.series) &&
+      c.series.some((s) => Array.isArray(s?.data) && s.data.length === c.xAxis.length && s.data.some(Number.isFinite)),
+  )
+}
+
 export default function Message({ message: m, fill, resend, disabled }) {
   const mine = m.role === 'user'
   const { library, inspect } = useWorkspace()
@@ -50,7 +84,7 @@ export default function Message({ message: m, fill, resend, disabled }) {
         return { id: id || doc?.fileName, doc }
       })
     : []
-  let text = m.content,
+  let text = m.content || '',
     charts = m.visualizationsData || [],
     insights = m.insightsData
   if (!mine && text.trim().startsWith('{')) {
@@ -63,6 +97,11 @@ export default function Message({ message: m, fill, resend, disabled }) {
       /* Unstructured Markdown */
     }
   }
+  if (!mine) text = cleanResponseText(text)
+  charts = filterValidCharts(charts)
+  const validCitations = (m.citations || []).filter(
+    (c) => c && (c.filename || c.source || c.snippet),
+  )
   async function rate(v) {
     const next = v === rating ? null : v
     wait(true)
@@ -131,12 +170,18 @@ export default function Message({ message: m, fill, resend, disabled }) {
             FinChat AI
           </div>
           <Prose text={text} />
-          {(charts?.length > 0 || insights?.length > 0) && (
+          {(charts.length > 0 || hasValidInsights(insights)) && (
             <Suspense fallback={null}>
-              <Results result={{ visualizations: charts, insights, citations: m.citations }} />
+              <Results
+                result={{
+                  visualizations: charts,
+                  insights: hasValidInsights(insights) ? insights : [],
+                  citations: validCitations,
+                }}
+              />
             </Suspense>
           )}
-          <Citations citations={m.citations} />
+          <Citations citations={validCitations} />
         </>
       )}
       <div className="row wrap actions">

@@ -181,15 +181,16 @@ export function FilePicker({ selected, apply, close, add }) {
 }
 export function Citations({ citations = [] }) {
   const { library, inspect } = useWorkspace()
-  if (!citations?.length) return null
+  const valid = (citations || []).filter((c) => c && (c.filename || c.source || c.snippet))
+  if (!valid.length) return null
   return (
     <details className="citations">
       <summary>
         <BookOpen size={16} />
-        View sources ({citations.length})
+        View sources ({valid.length})
       </summary>
       <div className="row wrap">
-        {citations.map((c, i) => {
+        {valid.map((c, i) => {
           const doc = library.list.find(
             (d) => d.vectorNamespace && d.vectorNamespace === c.namespace,
           )

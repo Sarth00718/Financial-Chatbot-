@@ -1,11 +1,91 @@
-"""OpenAI-compatible transport for Groq and Gemini. Never retry on another provider."""
-
-import json
 from functools import lru_cache
+from typing import Any, List, Dict, Optional, Union
+import json
+from pydantic import BaseModel, Field
+from openai import AsyncOpenAI
+from app.core.prompts import TASKS
+from app.services.rag.stream import generate, emit
+from langchain_groq import ChatGroq
+from langchain_openai import ChatOpenAI
+from langchain_core.prompts import PromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.documents import Document
 
-from app.core.prompts import SYSTEM, TASKS
 from app.core.settings import settings
 from app.services.vector_store import vector_store
+
+SYSTEM = (
+    "You are FinChat AI, a financial document analyst and educator. Answer directly and briefly. "
+    "Use only the supplied sources for document questions."
+)
+
+
+@lru_cache(maxsize=2)
+def client(provider):
+    if provider == "groq":
+        key, url = settings.GROQ_API_KEY, "https://api.groq.com/openai/v1"
+    else:
+        key, url = (
+            settings.GEMINI_API_KEY,
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+        )
+    return AsyncOpenAI(
+        api_key=key, base_url=url, timeout=settings.LLM_TIMEOUT, max_retries=0
+    )
+
+
+def messages(mode, variables):
+    task = TASKS.get(mode, "Answer the current financial question.")
+    if mode == "Analytical_Insights":
+        task = "Identify financial metrics, trends and anomalies."
+    return [
+        {"role": "system", "content": SYSTEM + "\n" + task},
+        {"role": "user", "content": json.dumps(variables, ensure_ascii=False)},
+    ]
+
+
+class Provider:
+    def __init__(self, provider, mode):
+        self.name = settings.DEFAULT_PROVIDER if provider == "auto" else provider
+        self.mode = mode
+
+    async def astream(self, variables):
+        model = models().get(self.name)
+        if not model:
+            raise ValueError("Provider unavailable")
+        response = await client(self.name).chat.completions.create(
+            model=model,
+            messages=messages(self.mode, variables),
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.LLM_MAX_TOKENS,
+            response_format={"type": "json_object"},
+            stream=True,
+        )
+        async for chunk in response:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                yield delta
+
+
+def models():
+    return {
+        name: model
+        for name, model, key in [
+            ("groq", settings.LLM_MODEL, settings.GROQ_API_KEY),
+            ("gemini", settings.GEMINI_MODEL, settings.GEMINI_API_KEY),
+        ]
+        if key and model
+    }
+
+
+class StructuredLLMResponse(BaseModel):
+    answer: str = ""
+    analysisType: Optional[str] = None
+    documents: Dict[str, Any] = Field(default_factory=dict)
+    insights: Union[List[Any], Dict[str, Any]] = Field(default_factory=list)
+    general: Dict[str, Any] = Field(default_factory=dict)
+    visualizations: List[Dict[str, Any]] = Field(default_factory=list)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class RAGCore:
@@ -251,13 +331,14 @@ class RAGCore:
             return " ".join(words)
         return query
 
-    def _retrieve_context(self, question: str, namespaces: List[str]) -> List[Document]:
+    def _retrieve_context(self, question: str, namespaces: List[str], k: int = None) -> List[Document]:
         if not namespaces:
             return []
 
+        top_k = k or settings.TOP_K_RESULTS
         emit(status="Searching your documents")
         results = vector_store.search(
-            query=question, namespaces=namespaces, k=settings.TOP_K_RESULTS
+            query=question, namespaces=namespaces, k=top_k
         )
 
         if not results:
@@ -265,8 +346,12 @@ class RAGCore:
             if expanded != question:
                 print("[SEARCH] Retrying expanded query")
                 results = vector_store.search(
-                    query=expanded, namespaces=namespaces, k=settings.TOP_K_RESULTS
+                    query=expanded, namespaces=namespaces, k=top_k
                 )
+
+        if not results:
+            print("[SEARCH] Falling back to representative document chunks")
+            results = vector_store.get_representative_chunks(namespaces, k=top_k)
 
         print(f"[OK] Retrieved {len(results)} relevant chunks")
 
@@ -278,7 +363,7 @@ class RAGCore:
 
         return results
 
-    def _get_document_context(self, question: str, namespaces: List[str]) -> tuple[List[Document], str, dict]:
+    def _get_document_context(self, question: str, namespaces: List[str], k: int = None) -> tuple[List[Document], str, dict]:
         """
         Standardizes document retrieval and formatting.
         Returns: (relevant_docs, context_string, error_dict_if_any)
@@ -289,11 +374,16 @@ class RAGCore:
                 "citations": []
             }
 
-        relevant_docs = self._retrieve_context(question, namespaces)
+        relevant_docs = self._retrieve_context(question, namespaces, k=k)
 
         if not relevant_docs:
+            if not vector_store.has_available_index(namespaces):
+                return [], "", {
+                    "answer": "The selected document index is unavailable or still processing. Please retry processing in the Document Library.",
+                    "citations": []
+                }
             return [], "", {
-                "answer": "I searched the uploaded document but couldn't find information about that topic.",
+                "answer": "I searched the selected document(s) but could not find information about that topic.",
                 "citations": []
             }
 
@@ -360,14 +450,20 @@ class RAGCore:
             "",
             text,
         )
+        text = re.sub(
+            r'(?mi)^(?:"?(?:visualizations|insights|documents|general|metadata|citations|sources)"?\s*:?\s*(?:\[\s*\]|\{\s*\})),?\s*$',
+            "",
+            text,
+        )
         text = re.sub(r"[\s,]*[\}]+\s*$", "", text)
         text = re.sub(r"\n[\s,]*[\}]+", "", text)
         text = re.sub(
-            r"(?:\n|^)#{0,6}\s*\*{0,2}Visualizations\*{0,2}\s*:?\s*\n+(?:\s*[-*]\s*)?\[\s*\]\s*$",
+            r"(?:\n|^)#{0,6}\s*\*{0,2}(?:Visualizations|Insights|Sources)\*{0,2}\s*:?\s*\n+(?:\s*[-*]\s*)?\[\s*\]\s*$",
             "",
             text,
             flags=re.IGNORECASE,
         )
+        text = re.sub(r"\n{3,}", "\n\n", text)
         return text.strip()
 
     def _filter_real_visualizations(self, vizs) -> list:
@@ -383,8 +479,10 @@ class RAGCore:
         for v in vizs:
             if not isinstance(v, dict):
                 continue
+            if not str(v.get("title") or "").strip():
+                continue
             xaxis = v.get("xAxis", [])
-            if not xaxis:
+            if not isinstance(xaxis, list) or not xaxis:
                 continue
             non_placeholder = [
                 x for x in xaxis if not placeholder_pattern.match(str(x).strip())
@@ -392,20 +490,27 @@ class RAGCore:
             if not non_placeholder:
                 continue
             series = v.get("series", [])
-            if not series:
+            if not isinstance(series, list) or not series:
+                continue
+            valid_series = []
+            for s in series:
+                if not isinstance(s, dict):
+                    continue
+                data = s.get("data", [])
+                if isinstance(data, list) and len(data) == len(xaxis) and any(isinstance(d, (int, float)) for d in data):
+                    valid_series.append(s)
+            if not valid_series:
                 continue
             all_data = []
-            for s in series:
+            for s in valid_series:
                 all_data.extend(s.get("data", []))
-            if not all_data:
-                continue
             try:
                 numeric = [float(d) for d in all_data]
                 if numeric == list(range(len(numeric))):
                     continue
             except (TypeError, ValueError):
                 pass
-            real.append(v)
+            real.append({**v, "series": valid_series})
         return real
 
     async def _invoke_llm(
@@ -501,23 +606,8 @@ invent missing periods, points, or values. Otherwise leave visualizations empty.
                 else:
                     prompt_template += json_instruction
 
-        prompt = PromptTemplate.from_template(prompt_template)
         print("[LLM] Generating answer...")
-
-        raw_answer = None
-        if self.gemini_llm:
-            try:
-                chain = prompt | self.gemini_llm | StrOutputParser()
-                raw_answer = await generate(chain, variables)
-                print("[LLM] Answer generated via Gemini")
-            except Exception as e:
-                print("[LLM WARNING] Trying fallback provider")
-
-        if raw_answer is None:
-            chain = prompt | self.groq_llm | StrOutputParser()
-            raw_answer = await generate(chain, variables)
-            print("[LLM] Answer generated")
-
+        raw_answer = await self._invoke_llm(prompt_template, variables, stream_output=True)
         citations = self._build_citations(relevant_docs)
 
         print("[OK] Answer generated")
@@ -559,7 +649,12 @@ invent missing periods, points, or values. Otherwise leave visualizations empty.
                 return items
             return []
 
-        parsed = self._parse_json_output(raw_answer) if strict_json else None
+        parsed = self._parse_json_output(raw_answer)
+        if isinstance(parsed, dict):
+            try:
+                parsed = StructuredLLMResponse.model_validate(parsed).model_dump()
+            except Exception:
+                pass
         if strict_json and isinstance(parsed, dict):
             raw_answer_text = parsed.get("answer", "")
             if not raw_answer_text or str(raw_answer_text).strip().startswith("{"):

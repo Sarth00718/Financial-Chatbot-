@@ -11,11 +11,11 @@ import { Conversation } from "../models/Conversation.model.js";
 
 import axios from "axios";
 import mongoose from "mongoose";
-import { createHash } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { ALLOWED_FILE_TYPES, UPLOADS_DIR } from "../config/constants.js";
-import logger from "../utils/logger.js";
+import logger from "../services/logger.service.js";
 
 async function computeFileHash(filePath) {
   const buffer = await fs.readFile(filePath);
@@ -82,7 +82,6 @@ export const checkDuplicates = asyncHandler(async (req, res) => {
  * POST /api/v1/documents/upload
  */
 
-import { randomUUID, createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { aiOptions, removeFiles } from "../services/ai.service.js";
 async function fingerprint(file) {
@@ -116,12 +115,6 @@ export const uploadDocuments = asyncHandler(async (req, res) => {
   const files = req.files || [];
   if (!files.length) throw new ApiError(400, "No files uploaded");
   const { conversationId } = req.body;
-  const files = req.files;
-
-  // Validate input
-  if (!files || files.length === 0) {
-    throw new ApiError(400, "No files uploaded");
-  }
 
   if (!mongoose.isValidObjectId(conversationId)) {
     throw new ApiError(400, "Invalid conversation ID");

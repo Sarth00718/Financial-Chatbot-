@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { Boundary, Loading } from './components/ui/Controls'
+import { canAccessAdmin, canAccessAnalytics } from './constants/permissions'
 import './index.css'
 const Shell = lazy(() => import('./components/layout/AppShell'))
 const Chat = lazy(() => import('./features/chat/Chat'))
@@ -34,16 +35,16 @@ function App() {
         <Route element={user ? <Shell key={user._id} /> : <Navigate to="/login" replace />}>
           <Route index element={<Chat />} />
           <Route path="documents" element={<Library />} />
-          {['analyst', 'admin'].includes(user?.role) &&
+          {canAccessAnalytics(user?.role) &&
             ['analytics', 'compare', 'reports'].map((mode) => (
               <Route key={mode} path={mode} element={<Finance key={mode} mode={mode} />} />
             ))}
           <Route path="settings" element={<Settings />} />
           <Route path="dashboard" element={<Settings usageOnly />} />
-          {['analyst', 'admin'].includes(user?.role) && (
+          {canAccessAnalytics(user?.role) && (
             <Route path="executive" element={<Navigate replace to="/analytics" />} />
           )}
-          {user?.role === 'admin' && <Route path="admin" element={<Admin />} />}
+          {canAccessAdmin(user?.role) && <Route path="admin" element={<Admin />} />}
         </Route>
         <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>

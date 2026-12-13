@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 from threading import RLock
+from typing import List
 from uuid import uuid4
 
 import faiss
@@ -146,6 +147,35 @@ class LocalVectorStore:
                 )
                 seen.add(row["text"])
         return sorted(hits, key=lambda d: -d.metadata["score"])
+
+    def get_representative_chunks(self, namespaces: List[str], k: int = 6) -> List[Document]:
+        """Return ordered representative chunks from flat.npz for broad/overview queries."""
+        if not namespaces:
+            return []
+        per_ns = max(2, k // max(1, len(namespaces)))
+        collected = []
+        for namespace in dict.fromkeys(namespaces):
+            path = self.path(namespace) / "flat.npz"
+            with self.lock:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                try:
+                    with np.load(path, allow_pickle=False) as data:
+                        rows = json.loads(data["meta"].tobytes()).get("rows", [])
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+            for row in rows[:per_ns]:
+                collected.append(
+                    Document(
+                        page_content=row["text"],
+                        metadata={**row["meta"], "namespace": namespace, "score": 1.0},
+                    )
+                )
+        return collected[:k]
+
+    def has_available_index(self, namespaces: List[str]) -> bool:
+        """Return True if at least one namespace has a valid flat.npz index."""
+        return any((self.path(ns) / "flat.npz").is_file() for ns in (namespaces or []))
 
     def delete_vector_store(self, namespace: str) -> bool:
         with self.lock:
