@@ -10,7 +10,6 @@ import {
   RotateCw,
   UploadCloud,
 } from 'lucide-react'
-import { CircularProgress } from '@mui/material'
 import toast from 'react-hot-toast'
 import { Modal, SearchInput, save } from '../../components/ui/Controls'
 import { useWorkspace } from '../../components/layout/AppShell'
@@ -31,11 +30,15 @@ export function category(name) {
   const dot = name.lastIndexOf('.')
   return dot > 0 ? formats[name.slice(dot).toLowerCase()] : undefined
 }
-export function FileIcon({ name }) {
-  const I = { Image: FileImage, Spreadsheet: FileSpreadsheet }[category(name)] || FileText
+export function FileIcon({ name = '' }) {
+  const cat = category(name)
+  const isPdf = name.toLowerCase().endsWith('.pdf')
+  const I = { Image: FileImage, Spreadsheet: FileSpreadsheet }[cat] || FileText
+  const tone =
+    cat === 'Spreadsheet' ? 'emerald' : cat === 'Image' ? 'purple' : isPdf ? 'red' : 'blue'
   return (
-    <span className="fileIcon">
-      <I />
+    <span className={'fileIcon ' + tone}>
+      <I size={17} />
     </span>
   )
 }
@@ -68,7 +71,7 @@ export function Status({ doc }) {
         </>
       ) : (
         <>
-          <CircularProgress size={12} />
+          <span className="statusDot orange" aria-hidden="true" />
           {stage || 'Processing'}
         </>
       )}

@@ -94,7 +94,7 @@ export default function Admin() {
   return (
     <div className="page">
       <PageHeader title="Administration" description="Workspace activity and account access.">
-        <button className="btn" onClick={refresh}>
+        <button className="btn purple" onClick={refresh}>
           Refresh
         </button>
       </PageHeader>
@@ -104,25 +104,38 @@ export default function Admin() {
         <Loading />
       ) : (
         <div className="metrics">
-          {Object.entries({
-            'Total users': overview.totalUsers,
-            'Active in 7 days': overview.activeUsersLastWeek,
-            Documents: overview.totalDocuments,
-            Messages: overview.totalMessages,
-            Processing: stats.documentStats?.find((s) => s._id === 'processing')?.count ?? 0,
-          }).map(([label, n]) => (
-            <div key={label} className="panel metric">
+          {[
+            ['Total users', overview.totalUsers, 'blue'],
+            ['Active in 7 days', overview.activeUsersLastWeek, 'emerald'],
+            ['Documents', overview.totalDocuments, 'purple'],
+            ['Messages', overview.totalMessages, 'blue'],
+            [
+              'Processing',
+              stats.documentStats?.find((s) => s._id === 'processing')?.count ?? 0,
+              'orange',
+            ],
+          ].map(([label, n, tone]) => (
+            <div key={label} className={'panel interactive metric ' + tone}>
               <p>{label}</p>
               <strong>{n ?? 'Not available'}</strong>
             </div>
           ))}
         </div>
       )}
-      <p>
-        Database · {health?.database || 'Not available'}{' '}
-        {health &&
-          ' · Uptime ' + Math.floor(health.uptime / 60) + ' min · Heap ' + health.memory.heapUsed}
-      </p>
+      <div className="row wrap healthBar">
+        <span
+          className={'statusDot ' + (health?.database === 'connected' ? 'emerald' : 'orange')}
+          aria-hidden="true"
+        />
+        <span>
+          Database · <strong>{health?.database || 'Not available'}</strong>
+        </span>
+        {health && (
+          <span>
+            · Uptime {Math.floor(health.uptime / 60)} min · Heap {health.memory.heapUsed}
+          </span>
+        )}
+      </div>
       <h2>User access</h2>
       <div className="row wrap">
         <SearchInput
@@ -185,9 +198,22 @@ export default function Admin() {
                   <tr key={u._id}>
                     <td>{u.name}</td>
                     <td>{u.email}</td>
-                    <td>{u.role}</td>
                     <td>
-                      <span className={'tag ' + (u.isActive ? 'processed' : '')}>
+                      <span
+                        className={
+                          'tag ' +
+                          (u.role === 'admin' ? 'purple' : u.role === 'analyst' ? 'blue' : '')
+                        }
+                      >
+                        {u.role}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={'tag ' + (u.isActive ? 'processed' : 'red')}>
+                        <span
+                          className={'statusDot ' + (u.isActive ? 'emerald' : 'red')}
+                          aria-hidden="true"
+                        />
                         {u.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </td>

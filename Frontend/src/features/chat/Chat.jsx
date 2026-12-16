@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { ArrowDown, Ellipsis, Files, SlidersHorizontal, SquarePen } from 'lucide-react'
-import { CircularProgress } from '@mui/material'
 import toast from 'react-hot-toast'
 import { chats, errorText } from '../../utils/api'
 import { Dropdown, Icon, Loading, Problem } from '../../components/ui/Controls'
@@ -39,7 +38,7 @@ function ChatHeader({ mode, change, files, pick, messages, busy }) {
         <span>{modes[mode] || 'Analysis'}</span>
       </Dropdown>
       <button
-        className="control context"
+        className={'control context ' + (files.length ? 'hasFiles' : '')}
         aria-label="Select documents"
         disabled={busy}
         title="Select documents"
@@ -47,7 +46,7 @@ function ChatHeader({ mode, change, files, pick, messages, busy }) {
       >
         <Files />
         <span>Documents</span>
-        {files.length || 0}
+        <span className="docCount">{files.length || 0}</span>
       </button>
       {messages.length > 0 && (
         <Suspense fallback={null}>
@@ -330,8 +329,12 @@ export default function Chat() {
               {generation?.question && <div className="bubble">{generation.question}</div>}
               {generation?.text && <div className="partial">{generation.text}</div>}
               {generation && !problem && (
-                <div role="status" className="row small">
-                  <CircularProgress size={15} />
+                <div role="status" className="row small genStatus">
+                  <span className="typingDots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
                   {generation.status}…
                 </div>
               )}

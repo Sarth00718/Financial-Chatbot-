@@ -143,7 +143,11 @@ export function PageHeader({ title, description, children }) {
 export function Empty({ icon: I, title, children }) {
   return (
     <div className="empty">
-      {I && <I size={30} />}
+      {I && (
+        <div className="emptyIconWrap">
+          <I size={26} />
+        </div>
+      )}
       <h3>{title}</h3>
       {children}
     </div>

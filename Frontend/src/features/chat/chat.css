@@ -2,11 +2,50 @@
   font-size: 15px;
   letter-spacing: -0.02em;
 }
+
+.topbar .mode {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.topbar .mode > svg:first-child {
+  color: var(--purple-ink);
+}
+
 .topbar .context {
   border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
   margin-inline: 4px;
-  gap: 6px;
+  gap: 7px;
+  box-shadow: var(--shadow-sm);
 }
+
+.topbar .context > svg {
+  color: var(--blue-ink);
+}
+
+.topbar .context.hasFiles {
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+}
+
+.docCount {
+  background: var(--soft);
+  color: var(--sub);
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 1px 7px;
+  line-height: 1.5;
+}
+
+.context.hasFiles .docCount {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+
 .welcomeScroll,
 .thread {
   min-height: 0;
@@ -17,49 +56,87 @@
   display: flex;
   flex-direction: column;
 }
+
 .welcome {
-  width: min(100%, 740px);
+  width: min(100%, 760px);
   margin: auto;
   padding: 36px 0 48px;
+  animation: fadeSlideUp 0.3s ease-out;
 }
+
 .welcome header {
   text-align: center;
   margin-bottom: 28px;
 }
-.heroMark {
-  width: 52px;
+
+.heroMarkWrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
   margin: 0 auto 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  animation: floatSlow 5.5s ease-in-out infinite;
 }
+
+.heroGlow {
+  position: absolute;
+  inset: -14px;
+  border-radius: 28px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--emerald) 24%, transparent) 0%,
+    color-mix(in srgb, var(--blue) 12%, transparent) 55%,
+    transparent 75%
+  );
+  z-index: -1;
+  pointer-events: none;
+}
+
+.heroMark {
+  width: 38px;
+  height: 38px;
+  margin: 0;
+}
+
 .welcome h1 {
   font-size: 32px;
-  letter-spacing: -0.048em;
-  font-weight: 650;
+  letter-spacing: -0.045em;
+  font-weight: 700;
   text-wrap: balance;
 }
+
 .welcome p {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 15px;
   text-wrap: balance;
 }
+
 .composer {
-  background: var(--bg);
-  border: 1px solid color-mix(in srgb, var(--line), var(--sub) 22%);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--line), var(--sub) 18%);
   border-radius: 22px;
   padding: 16px 14px 12px;
-  box-shadow:
-    0 4px 16px #10182809,
-    0 2px 4px #10182805;
+  box-shadow: var(--shadow-md);
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s;
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
+
 .composer:focus-within,
 .drag {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent);
+  border-color: var(--emerald);
+  box-shadow:
+    var(--shadow-md),
+    0 0 0 3px color-mix(in srgb, var(--emerald) 14%, transparent);
 }
+
 .composer textarea {
-  font-size: 16px;
+  font-size: 15.5px;
   line-height: 1.6;
   min-height: 46px;
   max-height: min(24dvh, 200px);
@@ -68,126 +145,184 @@
   resize: none;
   display: block;
   padding: 2px 6px 8px;
+  background: transparent;
   scroll-margin-block: 80px;
 }
-.welcome textarea {
-  min-height: 66px;
+
+.composer textarea:focus {
+  box-shadow: none;
 }
+
+.welcome textarea {
+  min-height: 64px;
+}
+
 .composer p.small {
   font-size: 12px;
-  margin: 0 4px 8px;
+  margin: 0 6px 8px;
   text-align: left;
 }
+
 .toolbar {
-  gap: 4px;
+  gap: 6px;
 }
+
 .attach {
   border: 1px solid var(--line);
+  background: var(--side);
   color: var(--ink);
   border-radius: 20px;
-  margin-right: 4px;
+  margin-right: 2px;
 }
+
+.attach > svg:first-child {
+  color: var(--blue-ink);
+}
+
 .attach > svg:last-child {
   display: none;
 }
+
+.toolbar .control:not(.attach) > svg:first-child {
+  color: var(--purple-ink);
+}
+
 .toolbar .send {
   border-radius: 50%;
   width: 38px;
   height: 38px;
 }
+
 .toolbar .send:disabled {
   opacity: 1;
-  background: var(--line);
-  color: var(--sub);
+  background: var(--soft);
+  color: var(--muted);
+  box-shadow: none;
 }
+
 .toolbar .send svg {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
 }
+
 .prompts {
-  margin-top: 24px;
+  margin-top: 22px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
-.prompts button {
+
+.promptCard {
   display: flex;
   align-items: center;
   text-align: left;
   gap: 12px;
-  border-radius: 10px;
-  padding: 14px 16px;
+  border-radius: 14px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.012em;
-  background: var(--bg);
+  font-weight: 540;
+  letter-spacing: -0.01em;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
 }
-.prompts button svg:first-child {
-  color: var(--brand);
-}
-.prompts button svg:last-child {
+
+.promptArrow {
   color: var(--muted);
+  transition:
+    transform 0.16s ease,
+    color 0.16s ease;
 }
-.prompts button:hover {
+
+.promptCard:hover {
   background: var(--side);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
-.prompts button:hover svg:last-child {
-  color: var(--brand);
+
+.promptCard.emerald:hover {
+  border-color: color-mix(in srgb, var(--emerald) 40%, var(--line));
 }
+.promptCard.blue:hover {
+  border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
+}
+.promptCard.purple:hover {
+  border-color: color-mix(in srgb, var(--purple) 40%, var(--line));
+}
+.promptCard.orange:hover {
+  border-color: color-mix(in srgb, var(--orange) 40%, var(--line));
+}
+
+.promptCard:hover .promptArrow {
+  color: var(--ink);
+  transform: translate(2px, -2px);
+}
+
 .disclaimer {
   font-size: 12px;
   text-align: center;
-  color: var(--sub);
-  padding: 12px 16px 16px;
+  color: var(--secondary);
+  padding: 10px 16px 14px;
   text-wrap: balance;
 }
+
 .chips {
   overflow: auto;
   margin-bottom: 8px;
   max-height: 110px;
   flex-wrap: wrap;
 }
+
 .chip {
   max-width: 100%;
+  background: var(--side);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 3px 4px 3px 12px;
+  padding: 3px 4px 3px 10px;
   font-size: 12px;
 }
+
 .chip button.cut {
   max-width: 180px;
+  font-weight: 550;
 }
+
 .messages,
 .dock {
   width: min(100%, 840px);
   margin: 0 auto;
 }
+
 .messages article {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
+  animation: fadeSlideUp 0.2s ease-out;
 }
+
 .messages {
   display: flex;
   flex-direction: column;
   gap: 28px;
-  padding: 32px 0;
+  padding: 28px 0 32px;
 }
+
 .dock {
   position: relative;
   width: min(calc(100% - 48px), 840px);
   padding-top: 8px;
 }
+
 .jump {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% + 6px);
   left: calc(50% - 18px);
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 50%;
+  box-shadow: var(--shadow-md);
   z-index: 2;
 }
+
 .bubble,
 .partial {
   font-size: 15px;
@@ -195,50 +330,116 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .bubble {
   background: var(--soft);
+  border: 1px solid var(--line);
   border-radius: 18px 18px 4px 18px;
-  padding: 10px 16px;
+  padding: 11px 16px;
   width: fit-content;
   margin-left: auto;
   max-width: 85%;
+  box-shadow: var(--shadow-sm);
 }
+
 .byline {
-  font-weight: 600;
-  margin-bottom: 12px;
+  font-weight: 650;
+  font-size: 13.5px;
+  margin-bottom: 10px;
+  gap: 8px;
 }
+
+.bylineBadge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--emerald-tint);
+  border: 1px solid color-mix(in srgb, var(--emerald) 24%, transparent);
+}
+
+.genStatus {
+  gap: 10px;
+  color: var(--sub);
+  font-weight: 500;
+}
+
+.typingDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.typingDots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
+  animation: pulseDot 1.2s ease-in-out infinite;
+}
+
+.typingDots span:nth-child(2) {
+  background: var(--blue);
+  animation-delay: 0.2s;
+}
+
+.typingDots span:nth-child(3) {
+  background: var(--purple);
+  animation-delay: 0.4s;
+}
+
 .actions {
-  gap: 0;
-  margin-top: 6px;
+  gap: 2px;
+  margin-top: 8px;
 }
+
 .actions svg.lucide {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
+
+.actions .icon.rateUp {
+  background: var(--emerald-tint);
+  color: var(--emerald-ink);
+}
+
+.actions .icon.rateDown {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+
 .mine .actions {
   justify-content: flex-end;
 }
+
 .mine .attachments {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   max-width: 100%;
 }
+
 .mine .attachment {
   max-width: min(260px, 100%);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 5px 10px;
   font-size: 12px;
-  background: var(--bg);
+  background: var(--card);
   gap: 6px;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
 }
+
 .mine .attachment .ext {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 650;
   letter-spacing: 0.03em;
   color: var(--sub);
   background: var(--soft);
@@ -246,71 +447,93 @@
   padding: 1px 5px;
   flex-shrink: 0;
 }
+
 .mine .attachment .previewIcon {
   color: var(--sub);
   flex-shrink: 0;
 }
+
 .mine button.attachment:hover {
   background: var(--side);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+  transform: translateY(-1px);
 }
+
 .mine button.attachment:hover .previewIcon {
-  color: var(--brand);
+  color: var(--blue-ink);
 }
+
 .mine .attachment.muted {
   color: var(--sub);
 }
+
 .prose {
   font-size: 15px;
-  line-height: 1.78;
+  line-height: 1.75;
   overflow-wrap: anywhere;
   min-width: 0;
 }
+
 .prose p {
   color: inherit;
   line-height: inherit;
   white-space: pre-wrap;
 }
+
 .prose > * + * {
   margin-top: 14px;
 }
+
 .prose h1,
 .prose h2 {
-  font-size: 20px;
+  font-size: 19px;
   margin-top: 20px;
 }
+
 .prose ul,
 .prose ol {
   padding-left: 24px;
   list-style: disc;
 }
+
 .prose ol {
   list-style: decimal;
 }
+
 .prose li + li {
   margin-top: 6px;
 }
+
 .prose code,
 pre,
 .prose blockquote {
   background: var(--soft);
-  border-radius: 6px;
-  padding: 3px 5px;
-  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px 6px;
+  font-size: 13.5px;
 }
+
 .prose pre,
 .prose blockquote {
-  padding: 16px;
+  padding: 14px 16px;
   overflow: auto;
 }
+
+.prose blockquote {
+  border-left: 3px solid var(--emerald);
+}
+
 .prose th:not(:first-child),
 .prose td:not(:first-child) {
   text-align: right;
 }
+
 .katex-display {
   overflow: auto;
 }
-@container (max-width:680px) {
+
+@container (max-width: 680px) {
   .welcomeScroll,
   .thread {
     padding: 0 16px;
@@ -318,12 +541,17 @@ pre,
   .welcome {
     padding: 24px 0;
   }
-  .heroMark {
-    width: 42px;
+  .heroMarkWrap {
+    width: 52px;
+    height: 52px;
     margin-bottom: 14px;
   }
+  .heroMark {
+    width: 32px;
+    height: 32px;
+  }
   .welcome h1 {
-    font-size: 26px;
+    font-size: 25px;
   }
   .welcome p {
     font-size: 14px;
@@ -336,7 +564,7 @@ pre,
     gap: 8px;
     margin-top: 16px;
   }
-  .prompts button {
+  .promptCard {
     padding: 11px 12px;
     font-size: 13px;
   }
@@ -348,13 +576,13 @@ pre,
     border-radius: 18px;
   }
   .toolbar {
-    gap: 0;
+    gap: 2px;
   }
   .toolbar .control {
     padding: 6px 8px;
   }
   .mode > span,
-  .context > span {
+  .context > span:not(.docCount) {
     display: none;
   }
   .disclaimer {
@@ -362,13 +590,14 @@ pre,
     padding: 8px 16px;
   }
   .welcome textarea {
-    min-height: 68px;
+    min-height: 64px;
   }
   .actions .icon {
     width: 36px;
   }
 }
-@container (max-width:380px) {
+
+@container (max-width: 380px) {
   .attach span,
   .mode > svg:last-child {
     display: none;
@@ -380,12 +609,13 @@ pre,
     margin: 0;
   }
   .welcome h1 {
-    font-size: 24px;
+    font-size: 23px;
   }
   .toolbar .control {
     gap: 4px;
   }
 }
+
 @media (max-height: 550px) {
   .disclaimer {
     display: none;

@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import { Citations } from '../documents/FileControls'
 import { Pager, SearchInput } from '../../components/ui/Controls'
+import { chartPalette } from '../../theme/muiTheme'
 import './finance.css'
 function display(value) {
   if (value == null || value === '' || /^n\/a$/i.test(value)) return 'Not available'
@@ -37,7 +38,8 @@ function number(n, label) {
     maximumFractionDigits: 8,
   }).format(n)
 }
-const colors = ['var(--brand)', '#7294cb', '#bb8137', '#977bc0', '#819393']
+const colors = chartPalette
+const metricTones = ['emerald', 'blue', 'purple', 'orange']
 function Chart({ chart }) {
   const { title, type, xAxis, series } = chart || {}
   if (!Array.isArray(xAxis) || !Array.isArray(series) || !xAxis.length) return null
@@ -79,12 +81,13 @@ function Chart({ chart }) {
                 key={j}
                 name={display(s.name)}
                 dataKey={'v' + j}
-                fill={colors[j % 5]}
-                stroke={colors[j % 5]}
-                fillOpacity={type === 'area' ? 0.2 : 1}
-                strokeWidth={2}
+                fill={colors[j % colors.length]}
+                stroke={colors[j % colors.length]}
+                fillOpacity={type === 'area' ? 0.18 : 0.92}
+                strokeWidth={2.2}
+                radius={type === 'bar' || !type ? [6, 6, 0, 0] : undefined}
                 isAnimationActive={false}
-                maxBarSize={56}
+                maxBarSize={52}
               />
             ))}
           </ComposedChart>
@@ -165,7 +168,7 @@ export default function Results({ result, financial = false }) {
           </div>
           <div className="metrics">
             {visible.slice(page * 9, (page + 1) * 9).map((i, n) => (
-              <div key={n} className="panel metric">
+              <div key={n} className={'panel interactive metric ' + metricTones[n % 4]}>
                 <p>{display(i.name)}</p>
                 <strong>
                   {typeof i.value === 'number' ? number(i.value, i.currency) : display(i.value)}{' '}

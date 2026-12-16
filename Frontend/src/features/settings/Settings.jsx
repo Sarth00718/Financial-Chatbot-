@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { KeyRound, Monitor, Moon, Palette, Shield, Sun } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -29,10 +30,12 @@ function Usage() {
       toast.error(errorText(e))
     }
   }
+  const usageTones = ['emerald', 'blue', 'purple', 'orange']
+  const maxMode = Math.max(1, ...(data?.featureUsage?.map((x) => x.count) || [1]))
   return (
     <>
       <PageHeader title="Workspace usage" description="Activity in your account.">
-        <button className="btn" onClick={download}>
+        <button className="btn blue" onClick={download}>
           Export usage
         </button>
       </PageHeader>
@@ -43,8 +46,8 @@ function Usage() {
       ) : (
         <>
           <div className="metrics">
-            {Object.entries(data.overview).map(([k, v]) => (
-              <div className="metric panel" key={k}>
+            {Object.entries(data.overview).map(([k, v], idx) => (
+              <div className={'metric panel interactive ' + usageTones[idx % 4]} key={k}>
                 <p>{k.replace('total', '')}</p>
                 <strong>{v}</strong>
               </div>
@@ -53,9 +56,17 @@ function Usage() {
           <div className="panel stack">
             <h3>Conversations by mode</h3>
             {data.featureUsage.map((x) => (
-              <div className="row" key={x.feature}>
-                <span className="grow">{x.feature?.replaceAll('_', ' ') || 'Unspecified'}</span>
-                {x.count}
+              <div key={x.feature}>
+                <div className="row">
+                  <span className="grow">{x.feature?.replaceAll('_', ' ') || 'Unspecified'}</span>
+                  <strong>{x.count}</strong>
+                </div>
+                <div className="usageBarWrap">
+                  <div
+                    className="usageBarFill"
+                    style={{ width: Math.round((x.count / maxMode) * 100) + '%' }}
+                  />
+                </div>
               </div>
             ))}
             {!data.featureUsage.length && <p>No conversations yet.</p>}
@@ -147,15 +158,25 @@ export default function Settings({ usageOnly }) {
         </div>
       </form>
       <section className="panel stack">
-        <h3>Appearance</h3>
+        <div className="row">
+          <span className="accentBadge purple">
+            <Palette size={17} />
+          </span>
+          <h3>Appearance</h3>
+        </div>
         <div className="row wrap">
-          {['Light', 'Dark', 'System'].map((t) => (
+          {[
+            ['Light', Sun],
+            ['Dark', Moon],
+            ['System', Monitor],
+          ].map(([t, I]) => (
             <button
               key={t}
               className={'btn ' + (theme === t.toLowerCase() ? 'primary' : '')}
               aria-pressed={theme === t.toLowerCase()}
               onClick={() => setTheme(t.toLowerCase())}
             >
+              <I size={15} />
               {t}
             </button>
           ))}
@@ -172,19 +193,29 @@ export default function Settings({ usageOnly }) {
       </section>
       {user.authProvider !== 'google' && (
         <form className="panel stack" onSubmit={submit}>
-          <h3>Change password</h3>
+          <div className="row">
+            <span className="accentBadge orange">
+              <KeyRound size={17} />
+            </span>
+            <h3>Change password</h3>
+          </div>
           <Password label="Current password" current name="currentPassword" />
           <Password label="New password" name="newPassword" />
           <Password label="Confirm password" name="confirmPassword" />
           <div>
-            <button className="btn" disabled={busy}>
+            <button className="btn orange" disabled={busy}>
               Update password
             </button>
           </div>
         </form>
       )}
       <section className="panel stack">
-        <h3>Data and privacy</h3>
+        <div className="row">
+          <span className="accentBadge blue">
+            <Shield size={17} />
+          </span>
+          <h3>Data and privacy</h3>
+        </div>
         <p>
           Archiving keeps your conversation. Deleting a chat also removes its original uploads.
           Deleting a file separately leaves previous messages and quotes in your chat history.

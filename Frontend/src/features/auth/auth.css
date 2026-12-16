@@ -3,60 +3,95 @@
   display: grid;
   place-items: center;
   padding: 64px 20px;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--ink) 8%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  position: relative;
 }
+
 .authTheme {
   position: absolute;
   right: 20px;
   top: 20px;
+  z-index: 2;
 }
+
+.authGrid {
+  width: min(100%, 960px);
+  display: grid;
+  grid-template-columns: minmax(0, 410px) minmax(0, 1fr);
+  gap: 44px;
+  align-items: center;
+}
+
 .authBox {
-  width: min(100%, 380px);
+  width: 100%;
   min-width: 0;
+  padding: 32px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+  background: var(--card);
 }
+
 .authBox .brand {
-  margin-bottom: 36px;
-  font-size: 21px;
+  margin-bottom: 28px;
+  font-size: 20px;
 }
+
 .authBox .brand img {
-  width: 38px;
+  width: 34px;
+  height: 34px;
 }
+
 .authBox h1 {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  font-size: 26px;
 }
-.authBox p {
-  margin-bottom: 24px;
+
+.authBox > p {
+  margin-bottom: 22px;
 }
+
 .authBox input:not([type='checkbox']),
 .authBox .btn {
-  min-height: 46px;
+  min-height: 44px;
   font-size: 14px;
 }
+
 .password {
   position: relative;
   display: block;
 }
+
 .password input:not([type='checkbox']) {
   padding-right: 48px;
 }
+
 .password button {
   position: absolute;
-  right: 4px;
+  right: 5px;
   top: 50%;
   transform: translateY(-50%);
 }
+
 .authFoot {
   text-align: center;
-  margin-top: 24px;
+  margin-top: 20px;
+  margin-bottom: 0;
 }
+
 .or {
   display: flex;
   align-items: center;
   color: var(--sub);
   font-size: 12px;
   gap: 12px;
-  margin: 20px 0;
+  margin: 18px 0;
 }
+
 .or:before,
 .or:after {
   background: var(--line);
@@ -64,10 +99,102 @@
   height: 1px;
   flex: 1;
 }
+
 .google {
   color: var(--ink);
+  justify-content: space-between;
 }
+
 .auth form a {
   align-self: flex-end;
   font-size: 13px;
+}
+
+/* 3D Perspective Showcase Card */
+.authShowcase {
+  perspective: 1200px;
+}
+
+.showcaseCard {
+  position: relative;
+  overflow: hidden;
+  padding: 32px;
+  border-radius: 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  transform: rotateY(-5deg) rotateX(2deg);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.showcaseCard:hover {
+  transform: rotateY(0deg) rotateX(0deg) translateY(-2px);
+}
+
+.showcaseGlow {
+  position: absolute;
+  top: -80px;
+  right: -80px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--emerald) 18%, transparent) 0%,
+    color-mix(in srgb, var(--blue) 10%, transparent) 45%,
+    transparent 70%
+  );
+  pointer-events: none;
+}
+
+.showcaseHead {
+  margin-bottom: 14px;
+}
+
+.showcaseCard h2 {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+}
+
+.showcaseCard > p {
+  margin-bottom: 24px;
+}
+
+.showcaseList {
+  gap: 12px;
+}
+
+.showcaseItem {
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--side);
+  border: 1px solid var(--line);
+}
+
+.showcaseItem strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.showcaseItem small {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (max-width: 899px) {
+  .authGrid {
+    grid-template-columns: minmax(0, 420px);
+    justify-content: center;
+  }
+  .authShowcase {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .authBox {
+    padding: 24px 20px;
+  }
 }

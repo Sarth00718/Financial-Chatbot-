@@ -1,44 +1,109 @@
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
-  gap: 12px;
+  gap: 14px;
 }
+
 .metric {
   overflow-wrap: anywhere;
+  position: relative;
+  overflow: hidden;
+  border-top: 3px solid var(--line);
 }
+
+.metric.emerald {
+  border-top-color: var(--emerald);
+}
+
+.metric.blue {
+  border-top-color: var(--blue);
+}
+
+.metric.purple {
+  border-top-color: var(--purple);
+}
+
+.metric.orange {
+  border-top-color: var(--orange);
+}
+
+.metric.red {
+  border-top-color: var(--red);
+}
+
+.metric p {
+  font-size: 12.5px;
+  font-weight: 560;
+  text-transform: capitalize;
+}
+
 .metric strong {
   display: block;
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   margin: 6px 0;
+  color: var(--ink);
 }
+
 .metric .citations {
   margin: 8px 0 0;
 }
+
 .results:not(:empty) {
   margin-block: 16px;
 }
+
 .results summary {
-  font-weight: 550;
-  color: var(--brand);
+  font-weight: 600;
+  color: var(--blue-ink);
   font-size: 13px;
 }
+
 .results details p {
   margin-top: 12px;
 }
+
 .results [role='img'] {
   width: 100%;
   min-width: 0;
   contain: inline-size;
   overflow: hidden;
 }
+
 .recharts-wrapper {
   font-size: 12px;
   max-width: 100%;
 }
+
 .results .recharts-responsive-container {
   min-width: 0 !important;
 }
+
 .recharts-default-legend {
   color: var(--ink);
+}
+
+.usageBarWrap {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--soft);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.usageBarFill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--emerald) 0%, var(--blue) 100%);
+  transition: width 0.35s ease;
+}
+
+.healthBar {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--sub);
 }

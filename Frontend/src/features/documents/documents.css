@@ -5,66 +5,124 @@
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 9px;
   flex: none;
 }
+
+.fileIcon.emerald {
+  background: var(--emerald-tint);
+  color: var(--emerald-ink);
+}
+
+.fileIcon.blue {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+
+.fileIcon.purple {
+  background: var(--purple-tint);
+  color: var(--purple-ink);
+}
+
+.fileIcon.red {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+
 .filename {
   max-width: 260px;
-  font-weight: 550;
+  font-weight: 560;
 }
+
 .filename:hover {
-  color: var(--brand);
+  color: var(--blue-ink);
 }
+
+.bulkBar {
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line));
+  box-shadow: var(--shadow-sm);
+  animation: fadeSlideUp 0.18s ease-out;
+}
+
 .cards {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
 }
+
 .dropArea {
-  padding: 32px 12px;
+  padding: 36px 16px;
   display: grid;
   gap: 10px;
   justify-items: center;
-  border: 1px dashed var(--muted);
+  border: 1.5px dashed color-mix(in srgb, var(--emerald) 45%, var(--muted));
   background: var(--side);
-  border-radius: 12px;
-  color: var(--brand);
+  border-radius: 14px;
+  color: var(--emerald-ink);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.16s ease;
 }
+
 .dropArea:hover,
 .picker label:hover {
-  background: var(--tint);
+  background: var(--emerald-tint);
+  border-color: var(--emerald);
 }
+
 .picker {
   max-height: 48dvh;
   overflow: auto;
 }
+
 .picker label {
   cursor: pointer;
-  padding: 8px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  transition: background-color 0.14s ease;
 }
+
 .citations {
   margin: 16px 0;
 }
+
 .citations summary {
-  color: var(--brand);
-  font-size: 13px;
+  color: var(--blue-ink);
+  background: var(--blue-tint);
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 12.5px;
   font-weight: 600;
   list-style: none;
   display: flex;
   gap: 6px;
   align-items: center;
   width: fit-content;
+  border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent);
 }
+
+.citations summary:hover {
+  background: color-mix(in srgb, var(--blue) 20%, transparent);
+}
+
 .citations > div {
   margin-top: 10px;
 }
+
 .citations button {
   max-width: 100%;
   white-space: nowrap;
+  font-size: 12.5px;
+  min-height: 34px;
+  padding: 5px 11px;
 }
+
 .preview {
-  width: min(400px, 100vw);
+  width: min(420px, 100vw);
   height: 100dvh;
   overflow: auto;
   flex: none;
@@ -72,20 +130,28 @@
   background: var(--bg);
   padding: 16px;
   gap: 12px;
+  box-shadow: var(--shadow-lg);
 }
+
 .preview.expanded {
   width: 100vw;
 }
+
 .preview iframe,
 .original {
   flex: 1;
   width: 100%;
   min-height: 240px;
   overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
 }
+
 .excerpt {
   padding: 14px;
-  border-radius: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--emerald);
   overflow: auto;
   max-height: 38dvh;
   background: var(--side);
@@ -93,10 +159,13 @@
   flex: none;
   white-space: pre-wrap;
 }
+
 .excerpt p {
   margin-top: 8px;
 }
+
 .original pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  padding: 14px;
 }

@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff } from 'lucide-react'
+import {
+  ArrowRight,
+  ChartNoAxesCombined,
+  Eye,
+  EyeOff,
+  FileSearch,
+  GitCompareArrows,
+  ShieldCheck,
+} from 'lucide-react'
 import { Brand, Icon, Problem } from '../../components/ui/Controls'
 import { ThemeToggle } from '../../components/layout/AppShell'
 import { useAuth } from '../../contexts/AuthContext'
@@ -109,75 +117,129 @@ export default function Auth({ mode }) {
       <div className="authTheme">
         <ThemeToggle />
       </div>
-      <div className="authBox">
-        <Brand />
-        <h1>{title}</h1>
-        <p>{description}</p>
-        {sent ? (
-          <p role="status">
-            If a matching account exists, check your inbox for a link that expires in 30 minutes.
-          </p>
-        ) : (
-          <>
-            {options.google && (login || register) && (
-              <>
-                <a className="btn google" href={GOOGLE_AUTH_URL}>
-                  Continue with Google
-                  <ArrowRight />
-                </a>
-                <div className="or">or use email</div>
-              </>
-            )}
-            <form className="stack" onSubmit={send}>
-              {register && (
-                <label>
-                  Full name
-                  <input name="name" autoComplete="name" required minLength={2} maxLength={50} />
-                </label>
-              )}
-              {!reset && (
-                <label>
-                  Email address
-                  <input
-                    type="email"
-                    name="email"
-                    autoComplete="email"
-                    placeholder="you@company.com"
-                    required
-                  />
-                </label>
-              )}
-              {!forgot && (
-                <Password
-                  current={login}
-                  name={reset ? 'newPassword' : 'password'}
-                  label={reset ? 'New password' : 'Password'}
-                />
-              )}
-              {(register || reset) && (
+      <div className="authGrid">
+        <div className="authBox panel">
+          <Brand />
+          <h1>{title}</h1>
+          <p>{description}</p>
+          {sent ? (
+            <p role="status">
+              If a matching account exists, check your inbox for a link that expires in 30 minutes.
+            </p>
+          ) : (
+            <>
+              {options.google && (login || register) && (
                 <>
-                  <small>
-                    Use 6 or more characters (maximum 72 bytes) with an uppercase letter, a
-                    lowercase letter and a number.
-                  </small>
-                  <Password label="Confirm password" name="confirmPassword" />
+                  <a className="btn google" href={GOOGLE_AUTH_URL}>
+                    Continue with Google
+                    <ArrowRight />
+                  </a>
+                  <div className="or">or use email</div>
                 </>
               )}
-              {login && options.recovery && <Link to="/forgot-password">Forgot password?</Link>}
-              {error && <Problem error={error} />}
-              <button className="btn primary" disabled={busy}>
-                {busy ? 'Please wait…' : submit}
-                <ArrowRight />
-              </button>
-            </form>
-          </>
-        )}
-        <p className="authFoot">
-          {login ? 'New to FinChat AI? ' : register ? 'Already have an account? ' : ''}
-          <Link to={login ? '/register' : '/login'}>
-            {login ? 'Create an account' : 'Back to sign in'}
-          </Link>
-        </p>
+              <form className="stack" onSubmit={send}>
+                {register && (
+                  <label>
+                    Full name
+                    <input name="name" autoComplete="name" required minLength={2} maxLength={50} />
+                  </label>
+                )}
+                {!reset && (
+                  <label>
+                    Email address
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      placeholder="you@company.com"
+                      required
+                    />
+                  </label>
+                )}
+                {!forgot && (
+                  <Password
+                    current={login}
+                    name={reset ? 'newPassword' : 'password'}
+                    label={reset ? 'New password' : 'Password'}
+                  />
+                )}
+                {(register || reset) && (
+                  <>
+                    <small>
+                      Use 6 or more characters (maximum 72 bytes) with an uppercase letter, a
+                      lowercase letter and a number.
+                    </small>
+                    <Password label="Confirm password" name="confirmPassword" />
+                  </>
+                )}
+                {login && options.recovery && <Link to="/forgot-password">Forgot password?</Link>}
+                {error && <Problem error={error} />}
+                <button className="btn primary" disabled={busy}>
+                  {busy ? 'Please wait…' : submit}
+                  <ArrowRight />
+                </button>
+              </form>
+            </>
+          )}
+          <p className="authFoot">
+            {login ? 'New to FinChat AI? ' : register ? 'Already have an account? ' : ''}
+            <Link to={login ? '/register' : '/login'}>
+              {login ? 'Create an account' : 'Back to sign in'}
+            </Link>
+          </p>
+        </div>
+        <aside className="authShowcase" aria-hidden="true">
+          <div className="showcaseCard">
+            <div className="showcaseGlow" />
+            <div className="row showcaseHead">
+              <span className="statusDot emerald" />
+              <span className="small">Financial Document Intelligence</span>
+            </div>
+            <h2>Turn complex filings into verified answers.</h2>
+            <p>
+              Upload PDFs, spreadsheets, and scanned statements. Ask questions and inspect every
+              source citation in seconds.
+            </p>
+            <div className="showcaseList stack">
+              <div className="row showcaseItem">
+                <span className="accentBadge emerald">
+                  <FileSearch size={17} />
+                </span>
+                <div>
+                  <strong>Source-grounded RAG</strong>
+                  <small>Page-level citations and inline document preview</small>
+                </div>
+              </div>
+              <div className="row showcaseItem">
+                <span className="accentBadge blue">
+                  <ChartNoAxesCombined size={17} />
+                </span>
+                <div>
+                  <strong>Structured analytics</strong>
+                  <small>KPI extraction, financial ratios, and interactive charts</small>
+                </div>
+              </div>
+              <div className="row showcaseItem">
+                <span className="accentBadge purple">
+                  <GitCompareArrows size={17} />
+                </span>
+                <div>
+                  <strong>Multi-document comparison</strong>
+                  <small>Compare reporting periods and spot variances fast</small>
+                </div>
+              </div>
+              <div className="row showcaseItem">
+                <span className="accentBadge orange">
+                  <ShieldCheck size={17} />
+                </span>
+                <div>
+                  <strong>Workspace security</strong>
+                  <small>Role-based access and encrypted document storage</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </main>
   )

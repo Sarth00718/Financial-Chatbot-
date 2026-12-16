@@ -78,7 +78,7 @@ export default function Finance({ mode }) {
   return (
     <div className="page">
       <PageHeader title={titles[mode]} description={descriptions[mode]}>
-        <button className="btn" onClick={() => upload()}>
+        <button className="btn blue" onClick={() => upload()}>
           <Upload />
           Upload documents
         </button>
@@ -149,7 +149,14 @@ export default function Finance({ mode }) {
                 Cancel request
               </button>
             ) : (
-              <button disabled={!enough} className="btn primary" onClick={run}>
+              <button
+                disabled={!enough}
+                className={
+                  'btn ' +
+                  (mode === 'reports' ? 'primary' : mode === 'compare' ? 'orange' : 'purple')
+                }
+                onClick={run}
+              >
                 <Play />
                 {mode === 'reports' ? 'Generate and save report' : 'Run analysis'}
               </button>
@@ -217,7 +224,7 @@ export default function Finance({ mode }) {
           <h2>Saved reports</h2>
           {reports.length ? (
             reports.map((c) => (
-              <button key={c._id} className="row panel" onClick={() => openChat(c._id)}>
+              <button key={c._id} className="row panel interactive" onClick={() => openChat(c._id)}>
                 <span className="cut grow text-left">{c.title}</span>
                 <small>{date(c.createdAt)}</small>
               </button>

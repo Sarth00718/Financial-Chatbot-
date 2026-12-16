@@ -72,7 +72,7 @@ function DocumentItem({ doc, grid, checked, toggle }) {
     type + ' · ' + bytes(doc.fileSize) + (doc.pageCount ? ' · ' + doc.pageCount + ' pages' : '')
   if (grid)
     return (
-      <article className="panel stack">
+      <article className="panel interactive stack">
         <div className="row">
           {select}
           <div className="grow" />
@@ -182,7 +182,7 @@ export default function Library() {
         <Icon label="Grid view" icon={LayoutGrid} aria-pressed={grid} onClick={() => view(true)} />
       </div>
       {selected.length > 0 && (
-        <div className="row wrap">
+        <div className="row wrap bulkBar">
           <strong className="grow">{ids.length} ready</strong>
           <button className="control" onClick={() => choose([])}>
             Clear
@@ -190,12 +190,12 @@ export default function Library() {
           {ids.length > 10 && <small>Choose at most ten ready files.</small>}
           {ids.length > 0 && ids.length <= 10 && (
             <>
-              <button className="btn" onClick={() => openChat(null, ids)}>
+              <button className="btn blue" onClick={() => openChat(null, ids)}>
                 Chat
               </button>
               {['admin', 'analyst'].includes(user.role) && (
                 <button
-                  className="btn primary"
+                  className="btn purple"
                   onClick={() => go('/analytics?docs=' + ids.join(','))}
                 >
                   Analyze

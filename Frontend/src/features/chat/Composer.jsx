@@ -24,33 +24,46 @@ const prompts = [
     FileText,
     'Summarize a financial report',
     'Summarize this financial report. Highlight performance, risks and key changes.',
+    'emerald',
   ],
   [
     ChartNoAxesCombined,
     'Analyze revenue and profitability',
     'Analyze revenue and profitability across the available reporting periods.',
+    'blue',
   ],
   [
     Calculator,
     'Calculate financial ratios',
     'Calculate financial ratios and show the formulas and source figures.',
+    'purple',
   ],
   [
     GitCompare,
     'Compare annual reports',
     'Compare the annual reports and explain the largest changes.',
+    'orange',
   ],
-  [Landmark, 'Analyze a bank statement', 'Analyze my bank statement and group recurring expenses.'],
+  [
+    Landmark,
+    'Analyze a bank statement',
+    'Analyze my bank statement and group recurring expenses.',
+    'emerald',
+  ],
   [
     TableProperties,
     'Understand a balance sheet',
     'Explain the balance sheet, including assets, liabilities and equity.',
+    'blue',
   ],
 ]
 export function Welcome() {
   return (
     <header>
-      <img className="heroMark" src="/logo.svg" alt="" />
+      <div className="heroMarkWrap">
+        <div className="heroGlow" aria-hidden="true" />
+        <img className="heroMark" src="/logo.svg" alt="" />
+      </div>
       <h1>What would you like to analyze?</h1>
       <p>Upload your financial documents, ask questions and uncover meaningful insights.</p>
     </header>
@@ -59,11 +72,13 @@ export function Welcome() {
 export function Prompts({ fill }) {
   return (
     <div className="prompts">
-      {prompts.map(([I, title, prompt]) => (
-        <button key={title} onClick={() => fill(prompt)}>
-          <I />
+      {prompts.map(([I, title, prompt, accent]) => (
+        <button key={title} className={'promptCard ' + accent} onClick={() => fill(prompt)}>
+          <span className={'accentBadge ' + accent}>
+            <I size={17} />
+          </span>
           <span className="grow">{title}</span>
-          <ArrowUpRight size={15} />
+          <ArrowUpRight className="promptArrow" size={15} />
         </button>
       ))}
     </div>
@@ -213,7 +228,7 @@ export default function Composer({
         <div className="grow" />
         <Voice setInput={setInput} />
         {busy ? (
-          <Icon label="Stop generation" icon={Square} className="primary send" onClick={cancel} />
+          <Icon label="Stop generation" icon={Square} className="orange send" onClick={cancel} />
         ) : (
           <Icon
             icon={ArrowUp}

@@ -44,7 +44,10 @@ function cleanResponseText(raw) {
       /^(?:Visualizations|Insights|Sources|Documents|General|Metadata)\s*:?\s*(?:\[\s*\]|\{\s*\})\s*$/gim,
       '',
     )
-    .replace(/^"(?:visualizations|insights|documents|general|metadata|citations)"\s*:\s*(?:\[\s*\]|\{\s*\}),?\s*$/gim, '')
+    .replace(
+      /^"(?:visualizations|insights|documents|general|metadata|citations)"\s*:\s*(?:\[\s*\]|\{\s*\}),?\s*$/gim,
+      '',
+    )
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
@@ -67,7 +70,12 @@ function filterValidCharts(charts) {
       Array.isArray(c.xAxis) &&
       c.xAxis.length > 0 &&
       Array.isArray(c.series) &&
-      c.series.some((s) => Array.isArray(s?.data) && s.data.length === c.xAxis.length && s.data.some(Number.isFinite)),
+      c.series.some(
+        (s) =>
+          Array.isArray(s?.data) &&
+          s.data.length === c.xAxis.length &&
+          s.data.some(Number.isFinite),
+      ),
   )
 }
 
@@ -166,8 +174,10 @@ export default function Message({ message: m, fill, resend, disabled }) {
       ) : (
         <>
           <div className="row byline">
-            <img width="24" src="/logo.svg" alt="" />
-            FinChat AI
+            <span className="bylineBadge">
+              <img width="18" height="18" src="/logo.svg" alt="" />
+            </span>
+            <span>FinChat AI</span>
           </div>
           <Prose text={text} />
           {(charts.length > 0 || hasValidInsights(insights)) && (
@@ -201,6 +211,7 @@ export default function Message({ message: m, fill, resend, disabled }) {
             />
             <Icon
               label="Helpful"
+              className={rating === 'up' ? 'rateUp' : ''}
               aria-pressed={rating === 'up'}
               disabled={saving}
               icon={ThumbsUp}
@@ -208,6 +219,7 @@ export default function Message({ message: m, fill, resend, disabled }) {
             />
             <Icon
               label="Not helpful"
+              className={rating === 'down' ? 'rateDown' : ''}
               aria-pressed={rating === 'down'}
               disabled={saving}
               icon={ThumbsDown}

@@ -36,11 +36,11 @@ import {
 } from '../ui/Controls'
 import { chats } from '../../utils/api'
 const routes = [
-  ['', MessageSquare],
-  ['documents', FolderOpen],
-  ['analytics', ChartNoAxesCombined],
-  ['compare', GitCompareArrows],
-  ['reports', FileChartColumn],
+  ['', MessageSquare, 'emerald'],
+  ['documents', FolderOpen, 'blue'],
+  ['analytics', ChartNoAxesCombined, 'purple'],
+  ['compare', GitCompareArrows, 'orange'],
+  ['reports', FileChartColumn, 'emerald'],
 ]
 const groups = ['Pinned', 'Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older']
 function bucket(c) {
@@ -129,7 +129,7 @@ export default function Sidebar() {
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const items = filtered.slice(0, limit)
   const name = user.name || user.email
-  function nav([route, I]) {
+  function nav([route, I, accent = 'emerald']) {
     const text = titles[route] || 'AI Chat',
       selected = pathname === '/' + route
     return (
@@ -138,10 +138,12 @@ export default function Sidebar() {
           to={route ? '/' + route : pathname === '/' ? location.pathname + location.search : '/'}
           aria-current={selected ? 'page' : undefined}
           aria-label={text}
-          className={'navlink ' + (selected ? 'current' : '')}
+          className={'navlink ' + (selected ? 'current ' + accent : '')}
         >
-          <I />
-          {!compact && text}
+          <span className={'navIcon ' + accent}>
+            <I size={17} />
+          </span>
+          {!compact && <span className="cut grow">{text}</span>}
         </Link>
       </Tooltip>
     )
@@ -195,7 +197,7 @@ export default function Sidebar() {
                 canAccessAnalytics(user.role),
             )
             .map(nav)}
-          {canAccessAdmin(user.role) && nav(['admin', ShieldCheck])}
+          {canAccessAdmin(user.role) && nav(['admin', ShieldCheck, 'purple'])}
         </nav>
         {!compact && (
           <section className="recent">
@@ -251,7 +253,7 @@ export default function Sidebar() {
           </section>
         )}
       </div>
-      <div className="sideFoot">{nav(['settings', Settings])}</div>
+      <div className="sideFoot">{nav(['settings', Settings, 'blue'])}</div>
       <Dropdown
         className="account"
         label="Account menu"
@@ -266,14 +268,17 @@ export default function Sidebar() {
           ['Sign out', logout, LogOut],
         ]}
       >
-        <span className="avatar">
-          {name
-            .trim()
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((n) => n[0])
-            .join('')
-            .toUpperCase()}
+        <span className="avatarWrap">
+          <span className="avatar">
+            {name
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((n) => n[0])
+              .join('')
+              .toUpperCase()}
+          </span>
+          <span className="avatarDot" aria-hidden="true" />
         </span>
         {!compact && (
           <span className="grow cut">
